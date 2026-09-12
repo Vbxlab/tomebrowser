@@ -43,11 +43,34 @@ docker run -p 8080:8080 \
 
 Le `Dockerfile` inclus fait un build multi-stage (image finale basée sur Debian slim).
 
+### Assets frontend (obligatoire)
+
+Les librairies JavaScript ne sont pas incluses dans le dépôt. Avant le premier lancement, téléchargez-les :
+
+```bash
+cd static/js
+
+# HTMX — interactivité légère (navigation sans rechargement)
+wget https://unpkg.com/htmx.org/dist/htmx.min.js
+
+# epub.js — lecteur EPUB côté client
+wget https://unpkg.com/epubjs/dist/epub.min.js
+
+# pdf.js v3 (format UMD, compatible) — lecteur PDF côté client
+wget https://unpkg.com/pdfjs-dist@3.11.174/legacy/build/pdf.min.js
+wget https://unpkg.com/pdfjs-dist@3.11.174/legacy/build/pdf.worker.min.js
+```
+
+> ⚠️ **pdf.js v4+ utilise des modules ES (.mjs) non compatibles avec le code actuel.** Restez en v3.11.174.
+
+Vérifiez que `static/js/` contient bien : `htmx.min.js`, `epub.min.js`, `pdf.min.js`, `pdf.worker.min.js` (+ `reader.js` déjà présent).
+
 ### Premier lancement
 
-1. Copiez `config.example.toml` en `config.toml` et ajustez les paramètres (notamment `library.root`).
-2. Lancez l'application : `./tomebrowser` (ou `cargo run`).
-3. Au premier démarrage, si la base est vide, un compte **admin** est créé automatiquement. Le mot de passe est affiché dans les logs — **changez-le dès la première connexion.**
+1. Téléchargez les assets frontend (voir ci-dessus).
+2. Copiez `config.example.toml` en `config.toml` et ajustez les paramètres (notamment `library.root`).
+3. Lancez l'application : `./tomebrowser` (ou `cargo run`).
+4. Au premier démarrage, si la base est vide, un compte **admin** est créé automatiquement. Le mot de passe est affiché dans les logs — **changez-le dès la première connexion.**
 
 ## Configuration
 
