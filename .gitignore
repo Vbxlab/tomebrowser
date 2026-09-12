@@ -3,3 +3,7 @@
 *.db-journal
 config.toml
 .env
+
+# Spec Kit & OpenClaw internals
+.openclaw/
+.specify/
