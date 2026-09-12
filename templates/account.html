@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+
+{% block title %}Mon compte — TomeBrowser{% endblock %}
+
+{% block content %}
+<section class="account-page">
+    <h1>Mon compte</h1>
+
+    <div class="account-info">
+        <div class="info-row">
+            <span class="info-label">Identifiant</span>
+            <span class="info-value">{{ username }}</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Email</span>
+            <span class="info-value">{{ email }}</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Rôle</span>
+            <span class="info-value">
+                {% if is_admin %}
+                    <span class="badge badge-admin">Administrateur</span>
+                {% else %}
+                    <span class="badge badge-user">Utilisateur</span>
+                {% endif %}
+            </span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Compte créé le</span>
+            <span class="info-value">{{ created_at }}</span>
+        </div>
+        <div class="info-row">
+            <span class="info-label">Consentement RGPD</span>
+            <span class="info-value">
+                {% if let Some(date) = rgpd_consent_at %}
+                    {{ date }}
+                {% else %}
+                    <em>Non consenti</em>
+                {% endif %}
+            </span>
+        </div>
+    </div>
+
+    <div class="account-actions">
+        {% if is_admin %}
+        <a href="/admin" class="btn-secondary">🔧 Panneau d'administration</a>
+        {% endif %}
+        <a href="/privacy" class="btn-secondary">📋 Politique de confidentialité</a>
+        <form action="/logout" method="post" style="display: inline;">
+            <button type="submit" class="btn-secondary">Déconnexion</button>
+        </form>
+    </div>
+
+    {# --- Danger zone --- #}
+    <div class="danger-zone">
+        <h2>⚠️ Zone de danger</h2>
+        <p>La suppression de votre compte est définitive. Toutes vos données (permissions, positions de lecture) seront effacées.</p>
+        <form id="delete-account-form" action="/account/delete" method="post">
+            <button type="submit" class="btn-danger" id="delete-btn">Supprimer mon compte</button>
+        </form>
+    </div>
+</section>
+
+<script>
+    document.getElementById('delete-account-form').addEventListener('submit', (e) => {
+        if (!confirm('Êtes-vous sûr de vouloir supprimer votre compte ? Cette action est irréversible et toutes vos données seront effacées.')) {
+            e.preventDefault();
+        }
+    });
+</script>
+{% endblock %}

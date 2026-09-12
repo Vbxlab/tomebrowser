@@ -1,0 +1,682 @@
+{% extends "base.html" %}
+
+{% block title %}{{ current_path_display }} — TomeBrowser{% endblock %}
+
+{% block content %}
+<section class="browse-page">
+    {# --- Barre d'actions (si droits d'écriture) --- #}
+    {% if can_write %}
+    <div class="browse-actions">
+        <button class="btn-primary btn-upload" onclick="openUploadModal()" aria-label="Téléverser un fichier">
+            ⬆️ Upload
+        </button>
+        <button class="btn-secondary btn-mkdir" onclick="openMkdirModal()" aria-label="Créer un nouveau dossier">
+            📁 Nouveau dossier
+        </button>
+    </div>
+    {% endif %}
+
+    {# --- Breadcrumb --- #}
+    <nav class="breadcrumb" aria-label="Fil d'Ariane">
+        <a href="/browse" hx-get="/browse" hx-target="main" class="breadcrumb-link">📚 Racine</a>
+        {% for crumb in breadcrumbs %}
+            <span class="breadcrumb-sep">/</span>
+            {% if loop.last %}
+                <span class="breadcrumb-current">{{ crumb.name }}</span>
+            {% else %}
+                <a href="/browse?path={{ crumb.path }}"
+                   hx-get="/browse?path={{ crumb.path }}"
+                   hx-target="main"
+                   class="breadcrumb-link">{{ crumb.name }}</a>
+            {% endif %}
+        {% endfor %}
+    </nav>
+
+    {# --- Dropzone (si droits d'écriture) --- #}
+    {% if can_write %}
+    <div id="dropzone" class="dropzone hidden">
+        <p>📦 Déposez vos fichiers ici pour les téléverser</p>
+    </div>
+    {% endif %}
+
+    {# --- Liste des fichiers --- #}
+    {% if entries.is_empty() %}
+        <div class="empty-directory">
+            <p>📂 Ce dossier est vide</p>
+        </div>
+    {% else %}
+        <ul class="file-list">
+            {% for entry in entries %}
+                <li class="file-list-item" data-path="{{ entry.link_path }}" data-is-dir="{{ entry.is_directory }}">
+                    {% if entry.is_directory %}
+                        <a href="/browse?path={{ entry.link_path }}"
+                           hx-get="/browse?path={{ entry.link_path }}"
+                           hx-target="main"
+                           class="file-entry dir-entry">
+                            <span class="file-icon">📁</span>
+                            <span class="file-name">{{ entry.name }}</span>
+                        </a>
+                    {% else %}
+                        <a href="/read?path={{ entry.link_path }}"
+                           class="file-entry file-entry-file">
+                            <span class="file-icon">{{ entry.icon }}</span>
+                            <span class="file-name">{{ entry.name }}</span>
+                            <span class="file-size">{{ entry.size_display }}</span>
+                        </a>
+                        <button class="details-btn" data-file="{{ entry.link_path }}"
+                                aria-label="Détails">ℹ️</button>
+                    {% endif %}
+                    {% if can_write %}
+                    <button class="context-menu-btn" data-path="{{ entry.link_path }}"
+                            data-name="{{ entry.name }}" data-is-dir="{{ entry.is_directory }}"
+                            aria-label="Actions pour {{ entry.name }}">⋮</button>
+                    {% endif %}
+                </li>
+            {% endfor %}
+        </ul>
+    {% endif %}
+</section>
+
+{# --- Modal de métadonnées --- #}
+<div id="metadata-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Détails du fichier">
+    <div class="modal-backdrop" onclick="closeModal()"></div>
+    <div class="modal-content">
+        <button class="modal-close" onclick="closeModal()" aria-label="Fermer">✕</button>
+        <div id="modal-body" class="modal-body">
+            <p class="modal-loading">Chargement…</p>
+        </div>
+    </div>
+</div>
+
+{# --- Modal Upload --- #}
+{% if can_write %}
+<div id="upload-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Upload de fichier">
+    <div class="modal-backdrop" onclick="closeUploadModal()"></div>
+    <div class="modal-content">
+        <button class="modal-close" onclick="closeUploadModal()" aria-label="Fermer">✕</button>
+        <h2 class="modal-title">⬆️ Upload de fichier</h2>
+        <div class="modal-body">
+            <div id="upload-dropzone" class="upload-dropzone">
+                <p>📦 Cliquez ou glissez-déposez un fichier ici</p>
+                <input type="file" id="upload-file-input" class="upload-file-input" />
+            </div>
+            <div id="upload-progress" class="upload-progress hidden">
+                <p>Téléversement en cours…</p>
+                <progress id="upload-progress-bar" value="0" max="100"></progress>
+                <span id="upload-progress-text">0%</span>
+            </div>
+            <div id="upload-result" class="upload-result hidden"></div>
+            <button class="btn-primary" id="upload-submit" onclick="submitUpload()" disabled>Envoyer</button>
+        </div>
+    </div>
+</div>
+
+{# --- Modal Nouveau dossier --- #}
+<div id="mkdir-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Nouveau dossier">
+    <div class="modal-backdrop" onclick="closeMkdirModal()"></div>
+    <div class="modal-content">
+        <button class="modal-close" onclick="closeMkdirModal()" aria-label="Fermer">✕</button>
+        <h2 class="modal-title">📁 Nouveau dossier</h2>
+        <div class="modal-body">
+            <label for="mkdir-name" class="modal-label">Nom du dossier</label>
+            <input type="text" id="mkdir-name" class="modal-input" placeholder="Mon dossier" />
+            <button class="btn-primary" onclick="submitMkdir()">Créer</button>
+        </div>
+    </div>
+</div>
+
+{# --- Modal Renommer --- #}
+<div id="rename-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Renommer">
+    <div class="modal-backdrop" onclick="closeRenameModal()"></div>
+    <div class="modal-content">
+        <button class="modal-close" onclick="closeRenameModal()" aria-label="Fermer">✕</button>
+        <h2 class="modal-title">✏️ Renommer</h2>
+        <div class="modal-body">
+            <label for="rename-name" class="modal-label">Nouveau nom</label>
+            <input type="text" id="rename-name" class="modal-input" />
+            <input type="hidden" id="rename-path" />
+            <button class="btn-primary" onclick="submitRename()">Renommer</button>
+        </div>
+    </div>
+</div>
+
+{# --- Modal Déplacer --- #}
+<div id="move-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Déplacer">
+    <div class="modal-backdrop" onclick="closeMoveModal()"></div>
+    <div class="modal-content">
+        <button class="modal-close" onclick="closeMoveModal()" aria-label="Fermer">✕</button>
+        <h2 class="modal-title">📂 Déplacer</h2>
+        <div class="modal-body">
+            <input type="hidden" id="move-src" />
+            <p>Déplacer <strong id="move-item-name"></strong> vers :</p>
+            <label for="move-dest" class="modal-label">Dossier de destination</label>
+            <input type="text" id="move-dest" class="modal-input" placeholder="Sci-Fi/Asimov" />
+            <button class="btn-primary" onclick="submitMove()">Déplacer</button>
+        </div>
+    </div>
+</div>
+
+{# --- Modal Supprimer (confirmation) --- #}
+<div id="delete-modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Supprimer">
+    <div class="modal-backdrop" onclick="closeDeleteModal()"></div>
+    <div class="modal-content">
+        <button class="modal-close" onclick="closeDeleteModal()" aria-label="Fermer">✕</button>
+        <h2 class="modal-title">🗑️ Confirmer la suppression</h2>
+        <div class="modal-body">
+            <input type="hidden" id="delete-path" />
+            <p>Êtes-vous sûr de vouloir supprimer <strong id="delete-item-name"></strong> ?</p>
+            <p class="delete-warning">⚠️ Cette action est irréversible.</p>
+            <div class="modal-actions">
+                <button class="btn-secondary" onclick="closeDeleteModal()">Annuler</button>
+                <button class="btn-danger" onclick="submitDelete()">Supprimer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# --- Menu contextuel --- #}
+<div id="context-menu" class="context-menu hidden">
+    <button class="context-menu-item" data-action="rename">✏️ Renommer</button>
+    <button class="context-menu-item" data-action="move">📂 Déplacer</button>
+    <button class="context-menu-item context-menu-danger" data-action="delete">🗑️ Supprimer</button>
+</div>
+{% endif %}
+
+{% endblock %}
+
+{% block scripts %}
+<script src="https://unpkg.com/htmx.org@2.0.4"></script>
+<script>
+(function() {
+    "use strict";
+
+    var currentPath = "{{ current_path }}";
+    var canWrite = {{ can_write }};
+
+    // === Modal de métadonnées ===
+
+    var modal = document.getElementById("metadata-modal");
+    var modalBody = document.getElementById("modal-body");
+
+    function openModal(filePath) {
+        modal.classList.remove("hidden");
+        modalBody.innerHTML = '<p class="modal-loading">Chargement…</p>';
+
+        fetch("/api/metadata?file=" + encodeURIComponent(filePath))
+            .then(function(res) { return res.json(); })
+            .then(function(data) { renderMetadata(data, filePath); })
+            .catch(function() {
+                modalBody.innerHTML = '<p class="modal-error">Erreur lors du chargement des métadonnées.</p>';
+            });
+    }
+
+    function closeModal() {
+        modal.classList.add("hidden");
+    }
+
+    function renderMetadata(data, filePath) {
+        var html = '';
+
+        if (data.cover_url) {
+            html += '<div class="modal-cover"><img src="' + data.cover_url + '" alt="Couverture de ' + escapeHtml(data.title || 'livre') + '"></div>';
+        }
+
+        var title = data.title || filePath.split('/').pop();
+        html += '<h2 class="modal-title">' + escapeHtml(title) + '</h2>';
+
+        if (data.author) {
+            html += '<p class="modal-author">par ' + escapeHtml(data.author) + '</p>';
+        }
+
+        if (data.description) {
+            html += '<div class="modal-description">' + escapeHtml(data.description) + '</div>';
+        }
+
+        html += '<div class="modal-path">📁 ' + escapeHtml(filePath) + '</div>';
+
+        var parentPath = filePath.split('/').slice(0, -1).join('/');
+        if (parentPath) {
+            html += '<a href="/browse?path=' + encodeURIComponent(parentPath) + '" class="modal-browse-link">Ouvrir le dossier</a>';
+        }
+        html += '<a href="/read?path=' + encodeURIComponent(filePath) + '" class="modal-read-link">📖 Lire</a>';
+
+        modalBody.innerHTML = html;
+    }
+
+    function escapeHtml(str) {
+        var div = document.createElement('div');
+        div.textContent = str;
+        return div.innerHTML;
+    }
+
+    window.closeModal = closeModal;
+
+    // Attach handlers for details buttons
+    document.addEventListener("click", function(e) {
+        if (e.target && e.target.classList.contains("details-btn")) {
+            e.preventDefault();
+            e.stopPropagation();
+            var filePath = e.target.getAttribute("data-file");
+            openModal(filePath);
+        }
+    });
+
+    // Escape to close any modal
+    document.addEventListener("keydown", function(e) {
+        if (e.key === "Escape") {
+            closeAllModals();
+        }
+    });
+
+    // === Upload Modal ===
+
+    var uploadModal = document.getElementById("upload-modal");
+    var uploadFileInput = document.getElementById("upload-file-input");
+    var uploadSubmitBtn = document.getElementById("upload-submit");
+    var uploadDropzone = document.getElementById("upload-dropzone");
+    var uploadProgress = document.getElementById("upload-progress");
+    var uploadProgressBar = document.getElementById("upload-progress-bar");
+    var uploadProgressText = document.getElementById("upload-progress-text");
+    var uploadResult = document.getElementById("upload-result");
+    var selectedFile = null;
+
+    function openUploadModal() {
+        uploadModal.classList.remove("hidden");
+        selectedFile = null;
+        uploadFileInput.value = "";
+        uploadSubmitBtn.disabled = true;
+        uploadProgress.classList.add("hidden");
+        uploadResult.classList.add("hidden");
+    }
+
+    function closeUploadModal() {
+        uploadModal.classList.add("hidden");
+    }
+
+    window.openUploadModal = openUploadModal;
+    window.closeUploadModal = closeUploadModal;
+
+    // File selection via input
+    if (uploadFileInput) {
+        uploadFileInput.addEventListener("change", function() {
+            if (uploadFileInput.files.length > 0) {
+                selectedFile = uploadFileInput.files[0];
+                uploadSubmitBtn.disabled = false;
+                uploadDropzone.querySelector("p").textContent = "📎 " + selectedFile.name + " (" + formatSize(selectedFile.size) + ")";
+            }
+        });
+    }
+
+    // Dropzone click to open file picker
+    if (uploadDropzone) {
+        uploadDropzone.addEventListener("click", function() {
+            uploadFileInput.click();
+        });
+
+        // Drag and drop on the dropzone
+        uploadDropzone.addEventListener("dragover", function(e) {
+            e.preventDefault();
+            uploadDropzone.classList.add("dragover");
+        });
+
+        uploadDropzone.addEventListener("dragleave", function() {
+            uploadDropzone.classList.remove("dragover");
+        });
+
+        uploadDropzone.addEventListener("drop", function(e) {
+            e.preventDefault();
+            uploadDropzone.classList.remove("dragover");
+            if (e.dataTransfer.files.length > 0) {
+                selectedFile = e.dataTransfer.files[0];
+                uploadSubmitBtn.disabled = false;
+                uploadDropzone.querySelector("p").textContent = "📎 " + selectedFile.name + " (" + formatSize(selectedFile.size) + ")";
+            }
+        });
+    }
+
+    function submitUpload() {
+        if (!selectedFile) return;
+
+        var formData = new FormData();
+        formData.append("file", selectedFile);
+        formData.append("dest_dir", currentPath);
+
+        uploadProgress.classList.remove("hidden");
+        uploadSubmitBtn.disabled = true;
+
+        var xhr = new XMLHttpRequest();
+        xhr.upload.addEventListener("progress", function(e) {
+            if (e.lengthComputable) {
+                var pct = Math.round((e.loaded / e.total) * 100);
+                uploadProgressBar.value = pct;
+                uploadProgressText.textContent = pct + "%";
+            }
+        });
+
+        xhr.addEventListener("load", function() {
+            uploadProgress.classList.add("hidden");
+            uploadResult.classList.remove("hidden");
+
+            if (xhr.status === 200) {
+                var data = JSON.parse(xhr.responseText);
+                uploadResult.innerHTML = '<p class="upload-success">✅ Fichier téléversé: ' + escapeHtml(data.path || selectedFile.name) + '</p>';
+                refreshFileList();
+                setTimeout(closeUploadModal, 1500);
+            } else {
+                var msg = "Erreur lors de l'upload";
+                try { msg = JSON.parse(xhr.responseText).message || msg; } catch(e) {}
+                uploadResult.innerHTML = '<p class="upload-error">❌ ' + escapeHtml(msg) + '</p>';
+                uploadSubmitBtn.disabled = false;
+            }
+        });
+
+        xhr.addEventListener("error", function() {
+            uploadProgress.classList.add("hidden");
+            uploadResult.classList.remove("hidden");
+            uploadResult.innerHTML = '<p class="upload-error">❌ Erreur réseau</p>';
+            uploadSubmitBtn.disabled = false;
+        });
+
+        xhr.open("POST", "/api/upload");
+        xhr.setRequestHeader("X-Requested-With", "XMLHttpRequest");
+        xhr.send(formData);
+    }
+
+    window.submitUpload = submitUpload;
+
+    // === Mkdir Modal ===
+
+    var mkdirModal = document.getElementById("mkdir-modal");
+    var mkdirInput = document.getElementById("mkdir-name");
+
+    function openMkdirModal() {
+        mkdirModal.classList.remove("hidden");
+        mkdirInput.value = "";
+        mkdirInput.focus();
+    }
+
+    function closeMkdirModal() {
+        mkdirModal.classList.add("hidden");
+    }
+
+    function submitMkdir() {
+        var name = mkdirInput.value.trim();
+        if (!name) return;
+
+        fetch("/api/mkdir", {
+            method: "POST",
+            headers: {"Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest"},
+            body: JSON.stringify({parent: currentPath, name: name})
+        })
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+            if (data.status === "ok") {
+                closeMkdirModal();
+                refreshFileList();
+            } else {
+                alert("Erreur: " + (data.message || "impossible de créer le dossier"));
+            }
+        })
+        .catch(function() {
+            alert("Erreur réseau");
+        });
+    }
+
+    window.openMkdirModal = openMkdirModal;
+    window.closeMkdirModal = closeMkdirModal;
+    window.submitMkdir = submitMkdir;
+
+    // === Rename Modal ===
+
+    var renameModal = document.getElementById("rename-modal");
+    var renameInput = document.getElementById("rename-name");
+    var renamePathInput = document.getElementById("rename-path");
+
+    function openRenameModal(path, name) {
+        renameModal.classList.remove("hidden");
+        renamePathInput.value = path;
+        renameInput.value = name;
+        renameInput.focus();
+        renameInput.select();
+    }
+
+    function closeRenameModal() {
+        renameModal.classList.add("hidden");
+    }
+
+    function submitRename() {
+        var path = renamePathInput.value;
+        var newName = renameInput.value.trim();
+        if (!newName) return;
+
+        fetch("/api/rename", {
+            method: "POST",
+            headers: {"Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest"},
+            body: JSON.stringify({path: path, new_name: newName})
+        })
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+            if (data.status === "ok") {
+                closeRenameModal();
+                refreshFileList();
+            } else {
+                alert("Erreur: " + (data.message || "impossible de renommer"));
+            }
+        })
+        .catch(function() {
+            alert("Erreur réseau");
+        });
+    }
+
+    window.closeRenameModal = closeRenameModal;
+    window.submitRename = submitRename;
+
+    // === Move Modal ===
+
+    var moveModal = document.getElementById("move-modal");
+    var moveSrcInput = document.getElementById("move-src");
+    var moveDestInput = document.getElementById("move-dest");
+    var moveItemName = document.getElementById("move-item-name");
+
+    function openMoveModal(path, name) {
+        moveModal.classList.remove("hidden");
+        moveSrcInput.value = path;
+        moveDestInput.value = "";
+        moveItemName.textContent = name;
+        moveDestInput.focus();
+    }
+
+    function closeMoveModal() {
+        moveModal.classList.add("hidden");
+    }
+
+    function submitMove() {
+        var src = moveSrcInput.value;
+        var dest = moveDestInput.value.trim();
+        if (!dest) return;
+
+        fetch("/api/move", {
+            method: "POST",
+            headers: {"Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest"},
+            body: JSON.stringify({src: src, dest_dir: dest})
+        })
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+            if (data.status === "ok") {
+                closeMoveModal();
+                refreshFileList();
+            } else {
+                alert("Erreur: " + (data.message || "impossible de déplacer"));
+            }
+        })
+        .catch(function() {
+            alert("Erreur réseau");
+        });
+    }
+
+    window.closeMoveModal = closeMoveModal;
+    window.submitMove = submitMove;
+
+    // === Delete Modal ===
+
+    var deleteModal = document.getElementById("delete-modal");
+    var deletePathInput = document.getElementById("delete-path");
+    var deleteItemName = document.getElementById("delete-item-name");
+
+    function openDeleteModal(path, name) {
+        deleteModal.classList.remove("hidden");
+        deletePathInput.value = path;
+        deleteItemName.textContent = name;
+    }
+
+    function closeDeleteModal() {
+        deleteModal.classList.add("hidden");
+    }
+
+    function submitDelete() {
+        var path = deletePathInput.value;
+
+        fetch("/api/delete", {
+            method: "POST",
+            headers: {"Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest"},
+            body: JSON.stringify({path: path})
+        })
+        .then(function(res) { return res.json(); })
+        .then(function(data) {
+            if (data.status === "ok") {
+                closeDeleteModal();
+                refreshFileList();
+            } else {
+                alert("Erreur: " + (data.message || "impossible de supprimer"));
+            }
+        })
+        .catch(function() {
+            alert("Erreur réseau");
+        });
+    }
+
+    window.closeDeleteModal = closeDeleteModal;
+    window.submitDelete = submitDelete;
+
+    // === Context Menu ===
+
+    var contextMenu = document.getElementById("context-menu");
+    var contextTarget = null;
+
+    document.addEventListener("click", function(e) {
+        if (e.target && e.target.classList.contains("context-menu-btn")) {
+            e.preventDefault();
+            e.stopPropagation();
+            contextTarget = e.target;
+            var rect = e.target.getBoundingClientRect();
+            contextMenu.style.top = (rect.bottom + 5) + "px";
+            contextMenu.style.left = (rect.right - 120) + "px";
+            contextMenu.classList.remove("hidden");
+        } else if (!contextMenu.contains(e.target)) {
+            contextMenu.classList.add("hidden");
+        }
+    });
+
+    if (contextMenu) {
+        contextMenu.addEventListener("click", function(e) {
+            if (!contextTarget) return;
+            var action = e.target.getAttribute("data-action");
+            if (!action) return;
+
+            var path = contextTarget.getAttribute("data-path");
+            var name = contextTarget.getAttribute("data-name");
+            var isDir = contextTarget.getAttribute("data-is-dir") === "true";
+
+            contextMenu.classList.add("hidden");
+
+            if (action === "rename") {
+                openRenameModal(path, name);
+            } else if (action === "move") {
+                openMoveModal(path, name);
+            } else if (action === "delete") {
+                openDeleteModal(path, name);
+            }
+        });
+    }
+
+    // === Global dropzone (drag files anywhere on the page) ===
+
+    var globalDropzone = document.getElementById("dropzone");
+    var dragCounter = 0;
+
+    if (canWrite && globalDropzone) {
+        document.addEventListener("dragenter", function(e) {
+            e.preventDefault();
+            dragCounter++;
+            globalDropzone.classList.remove("hidden");
+        });
+
+        document.addEventListener("dragleave", function(e) {
+            e.preventDefault();
+            dragCounter--;
+            if (dragCounter === 0) {
+                globalDropzone.classList.add("hidden");
+            }
+        });
+
+        document.addEventListener("dragover", function(e) {
+            e.preventDefault();
+        });
+
+        document.addEventListener("drop", function(e) {
+            e.preventDefault();
+            dragCounter = 0;
+            globalDropzone.classList.add("hidden");
+
+            if (e.dataTransfer.files.length > 0) {
+                selectedFile = e.dataTransfer.files[0];
+                openUploadModal();
+                if (uploadDropzone) {
+                    uploadDropzone.querySelector("p").textContent = "📎 " + selectedFile.name + " (" + formatSize(selectedFile.size) + ")";
+                    uploadSubmitBtn.disabled = false;
+                }
+            }
+        });
+    }
+
+    // === Helpers ===
+
+    function closeAllModals() {
+        var modals = document.querySelectorAll(".modal");
+        modals.forEach(function(m) { m.classList.add("hidden"); });
+        if (contextMenu) contextMenu.classList.add("hidden");
+        if (globalDropzone) globalDropzone.classList.add("hidden");
+    }
+
+    function refreshFileList() {
+        var mainEl = document.querySelector("main");
+        if (mainEl) {
+            var url = "/browse?path=" + encodeURIComponent(currentPath);
+            fetch(url, {headers: {"HX-Request": "true"}})
+                .then(function(res) { return res.text(); })
+                .then(function(html) {
+                    mainEl.innerHTML = html;
+                    // Re-run scripts in the new content
+                    var scripts = mainEl.querySelectorAll("script");
+                    scripts.forEach(function(oldScript) {
+                        var newScript = document.createElement("script");
+                        newScript.textContent = oldScript.textContent;
+                        oldScript.parentNode.replaceChild(newScript, oldScript);
+                    });
+                })
+                .catch(function() {
+                    // Fallback: full page reload
+                    window.location.reload();
+                });
+        }
+    }
+
+    function formatSize(bytes) {
+        if (bytes < 1024) return bytes + " o";
+        if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " Ko";
+        if (bytes < 1073741824) return (bytes / 1048576).toFixed(1) + " Mo";
+        return (bytes / 1073741824).toFixed(1) + " Go";
+    }
+})();
+</script>
+{% endblock %}

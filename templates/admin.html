@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+
+{% block title %}Administration — TomeBrowser{% endblock %}
+
+{% block content %}
+<section class="admin-page">
+    <h1>Administration</h1>
+    <p class="admin-subtitle">Gestion des utilisateurs et des permissions</p>
+
+    <table class="admin-table" aria-label="Liste des utilisateurs">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Identifiant</th>
+                <th>Email</th>
+                <th>Rôle</th>
+                <th>Inscrit le</th>
+                <th>Permissions</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for u in users %}
+            <tr>
+                <td>{{ u.id }}</td>
+                <td>{{ u.username }}</td>
+                <td>{{ u.email }}</td>
+                <td>
+                    {% if u.is_admin %}
+                        <span class="badge badge-admin">Admin</span>
+                    {% else %}
+                        <span class="badge badge-user">User</span>
+                    {% endif %}
+                </td>
+                <td>{{ u.created_at }}</td>
+                <td>
+                    {% if u.is_admin %}
+                        <em class="text-muted">Tous les droits</em>
+                    {% else if u.permissions.is_empty() %}
+                        <em class="text-muted">Aucune</em>
+                    {% else %}
+                        <ul class="perm-list">
+                            {% for p in u.permissions %}
+                                <li>
+                                    <code>{{ p.path.display() }}</code>
+                                    {% if p.can_read %}<span class="perm-badge perm-read">R</span>{% endif %}
+                                    {% if p.can_write %}<span class="perm-badge perm-write">W</span>{% endif %}
+                                    {% if p.can_delete %}<span class="perm-badge perm-delete">D</span>{% endif %}
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                </td>
+                <td>
+                    {% if !u.is_admin %}
+                    <button class="btn-sm" onclick="openPermModal({{ u.id }}, '{{ u.username }}')">Permissions</button>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</section>
+
+<!-- Modal de gestion des permissions -->
+<div id="perm-modal" class="perm-modal-overlay" style="display: none;">
+    <div class="perm-modal">
+        <div class="perm-modal-header">
+            <h2>Permissions — <span id="perm-modal-username"></span></h2>
+            <button class="perm-modal-close" onclick="closePermModal()" aria-label="Fermer">&times;</button>
+        </div>
+        <div class="perm-modal-body">
+            <h3>Permissions actuelles</h3>
+            <div id="perm-current-list" class="perm-current-list">
+                <p class="text-muted">Chargement…</p>
+            </div>
+
+            <h3>Ajouter une permission</h3>
+            <form id="perm-add-form" class="perm-add-form" onsubmit="return submitPermission(event)">
+                <label>
+                    Chemin du dossier
+                    <input type="text" id="perm-path" placeholder="/Sci-Fi" required>
+                </label>
+                <div class="perm-checkboxes">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="perm-can-read" checked>
+                        Lecture
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="perm-can-write">
+                        Écriture
+                    </label>
+                </div>
+                <button type="submit" class="btn-primary">Ajouter</button>
+            </form>
+            <div id="perm-add-error" class="auth-error" style="display: none;"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let currentUserId = null;
+
+function openPermModal(userId, username) {
+    currentUserId = userId;
+    document.getElementById('perm-modal-username').textContent = username;
+    document.getElementById('perm-modal').style.display = 'flex';
+    loadPermissions(userId);
+}
+
+function closePermModal() {
+    document.getElementById('perm-modal').style.display = 'none';
+    currentUserId = null;
+    document.getElementById('perm-add-error').style.display = 'none';
+}
+
+// Fermer en cliquant sur l'overlay
+document.getElementById('perm-modal').addEventListener('click', function(e) {
+    if (e.target === this) closePermModal();
+});
+
+// Fermer avec Escape
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && currentUserId !== null) closePermModal();
+});
+
+async function loadPermissions(userId) {
+    const listEl = document.getElementById('perm-current-list');
+    try {
+        const resp = await fetch(`/api/admin/permissions/user/${userId}`);
+        if (!resp.ok) throw new Error('Erreur ' + resp.status);
+        const perms = await resp.json();
+
+        if (perms.length === 0) {
+            listEl.innerHTML = '<p class="text-muted">Aucune permission. Ajoutez-en une ci-dessous.</p>';
+            return;
+        }
+
+        listEl.innerHTML = perms.map(p => `
+            <div class="perm-current-item">
+                <code>${escapeHtml(p.path)}</code>
+                <div class="perm-current-badges">
+                    ${p.can_read ? '<span class="perm-badge perm-read">R</span>' : ''}
+                    ${p.can_write ? '<span class="perm-badge perm-write">W</span>' : ''}
+                </div>
+                <button class="btn-sm btn-danger-sm" onclick="deletePermission(${p.id})">Supprimer</button>
+            </div>
+        `).join('');
+    } catch (e) {
+        listEl.innerHTML = `<p class="auth-error">Erreur: ${escapeHtml(e.message)}</p>`;
+    }
+}
+
+async function deletePermission(permId) {
+    if (!confirm('Supprimer cette permission ?')) return;
+
+    try {
+        const resp = await fetch(`/api/admin/permissions/${permId}`, { method: 'DELETE' });
+        if (!resp.ok) {
+            const data = await resp.json().catch(() => ({}));
+            throw new Error(data.message || 'Erreur ' + resp.status);
+        }
+        // Recharger la liste
+        loadPermissions(currentUserId);
+        // Recharger la page pour mettre à jour le tableau
+        window.location.reload();
+    } catch (e) {
+        alert('Erreur: ' + e.message);
+    }
+}
+
+async function submitPermission(event) {
+    event.preventDefault();
+    const errorEl = document.getElementById('perm-add-error');
+    errorEl.style.display = 'none';
+
+    const body = {
+        user_id: currentUserId,
+        path: document.getElementById('perm-path').value,
+        can_read: document.getElementById('perm-can-read').checked,
+        can_write: document.getElementById('perm-can-write').checked,
+    };
+
+    try {
+        const resp = await fetch('/api/admin/permissions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            body: JSON.stringify(body),
+        });
+        if (!resp.ok) {
+            const data = await resp.json().catch(() => ({}));
+            throw new Error(data.message || 'Erreur ' + resp.status);
+        }
+        // Réinitialiser le formulaire
+        document.getElementById('perm-path').value = '';
+        document.getElementById('perm-can-read').checked = true;
+        document.getElementById('perm-can-write').checked = false;
+        // Recharger la liste
+        loadPermissions(currentUserId);
+        // Recharger la page pour mettre à jour le tableau
+        window.location.reload();
+    } catch (e) {
+        errorEl.textContent = e.message;
+        errorEl.style.display = 'block';
+    }
+    return false;
+}
+
+function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+}
+</script>
+{% endblock %}

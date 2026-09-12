@@ -1,0 +1,39 @@
+[server]
+port = 8080
+host = "0.0.0.0"
+
+[database]
+# backend = "sqlite"     # par défaut si non spécifié
+# backend = "mariadb"    # nécessite [database.mariadb]
+# backend = "postgres"   # nécessite [database.postgres]
+
+[database.sqlite]
+path = "./tomebrowser.db"
+
+# [database.mariadb]
+# host = "localhost"
+# port = 3306
+# name = "tomebrowser"
+# user = "tomebrowser"
+# password = "secret"
+
+# [database.postgres]
+# host = "localhost"
+# port = 5432
+# name = "tomebrowser"
+# user = "tomebrowser"
+# password = "secret"
+
+[library]
+root = "/data/books"
+scan_interval = "15m"
+
+[auth]
+session_timeout = "24h"
+argon2_memory_kib = 19456
+argon2_iterations = 2
+argon2_parallelism = 1
+
+[admin]
+# Premier utilisateur créé automatiquement au premier lancement
+# Mot de passe généré et affiché dans les logs

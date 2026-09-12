@@ -1,0 +1,39 @@
+CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(255) NOT NULL UNIQUE,
+    email VARCHAR(255) NOT NULL UNIQUE,
+    password_hash VARCHAR(255) NOT NULL,
+    is_admin BOOLEAN NOT NULL DEFAULT FALSE,
+    rgpd_consent_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS permissions (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    path VARCHAR(512) NOT NULL,
+    can_read BOOLEAN NOT NULL DEFAULT FALSE,
+    can_write BOOLEAN NOT NULL DEFAULT FALSE,
+    can_delete BOOLEAN NOT NULL DEFAULT FALSE,
+    UNIQUE(user_id, path)
+);
+
+CREATE TABLE IF NOT EXISTS reading_progress (
+    id SERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    file_path VARCHAR(512) NOT NULL,
+    progress REAL NOT NULL DEFAULT 0.0,
+    last_read_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(user_id, file_path)
+);
+
+CREATE TABLE IF NOT EXISTS metadata_cache (
+    id SERIAL PRIMARY KEY,
+    file_path VARCHAR(512) NOT NULL UNIQUE,
+    title VARCHAR(512),
+    author VARCHAR(512),
+    description TEXT,
+    cover_path VARCHAR(512),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

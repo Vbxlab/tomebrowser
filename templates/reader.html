@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+
+{% block title %}Lecture — {{ file_path }} — TomeBrowser{% endblock %}
+
+{% block head %}
+{# epub.js et pdf.js seront ajoutés plus tard dans /static/js/ — graceful degradation #}
+{% if file_format == "epub" %}
+<script src="/static/js/epub.js" defer></script>
+{% elif file_format == "pdf" %}
+<script src="/static/js/pdf.js" defer></script>
+{% endif %}
+<script src="/static/js/reader.js" defer></script>
+{% endblock %}
+
+{% block content %}
+<section class="reader-page" id="reader-page"
+         data-file-path="{{ file_path }}"
+         data-file-format="{{ file_format }}"
+         data-progress="{{ progress.unwrap_or(0.0) }}"
+         data-progress-cfi="{{ progress_cfi.as_deref().unwrap_or("") }}">
+
+    {# --- Barre d'outils --- #}
+    <nav class="reader-toolbar">
+        <a href="/browse?path={{ parent_path }}" class="reader-back">← Retour</a>
+        <span class="reader-filename">{{ file_path }}</span>
+        <div class="reader-nav-buttons">
+            <button id="reader-prev" type="button" disabled aria-label="Page précédente">‹ Précédent</button>
+            <button id="reader-next" type="button" disabled aria-label="Page suivante">Suivant ›</button>
+        </div>
+        <div class="reader-zoom-buttons">
+            <button id="reader-zoom-out" type="button" disabled aria-label="Dézoomer">−</button>
+            <span id="reader-zoom-level" aria-live="polite">100%</span>
+            <button id="reader-zoom-in" type="button" disabled aria-label="Zoomer">+</button>
+        </div>
+    </nav>
+
+    {# --- Zone de lecture --- #}
+    <div class="reader-content">
+        {% if file_format == "epub" %}
+            <div id="epub-reader" class="epub-reader">
+                <p class="reader-loading">Chargement du livre…</p>
+            </div>
+        {% elif file_format == "pdf" %}
+            <div id="pdf-container" class="pdf-container">
+                <canvas id="pdf-reader" class="pdf-reader"></canvas>
+                <p class="reader-loading" id="pdf-loading">Chargement du PDF…</p>
+            </div>
+            <div class="pdf-page-info">
+                Page <span id="pdf-current-page">0</span> / <span id="pdf-total-pages">0</span>
+            </div>
+        {% else %}
+            <div class="reader-unsupported">
+                <p>📄 Ce format n'est pas lisible en ligne.</p>
+                <a href="/api/file?path={{ file_path }}&download=1" class="btn-primary">⬇ Télécharger le fichier</a>
+            </div>
+        {% endif %}
+    </div>
+
+    {# --- Zone d'erreur --- #}
+    <div id="reader-error" class="reader-error" style="display: none;">
+        <p>⚠️ Erreur lors du chargement du fichier. Le fichier est peut-être corrompu.</p>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+{# Le JS principal est dans reader.js, chargé via {% block head %} #}
+<noscript>
+    <p style="color: var(--text-muted); text-align: center; padding: 2rem;">
+        JavaScript est nécessaire pour la lecture en ligne.
+        Vous pouvez <a href="/api/file?path={{ file_path }}&download=1">télécharger le fichier</a> à la place.
+    </p>
+</noscript>
+{% endblock %}

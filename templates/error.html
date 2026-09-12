@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block title %}Erreur {{ status_code }} — TomeBrowser{% endblock %}
+
+{% block content %}
+<div class="error-page">
+    <h1>⚠️ Erreur {{ status_code }}</h1>
+    <p>{{ message }}</p>
+    <a href="/browse" class="btn-primary">← Retour à la bibliothèque</a>
+</div>
+{% endblock %}

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block title %}Recherche — TomeBrowser{% endblock %}
+
+{% block content %}
+<section class="search-page" id="content">
+    <form action="/search" method="get" class="search-large" role="search">
+        <input type="search" name="q" value="{{ query }}" placeholder="Rechercher un livre, un auteur…"
+               aria-label="Recherche" autofocus>
+        <button type="submit" class="btn-primary">Rechercher</button>
+    </form>
+
+    {% if !query.is_empty() %}
+    <p class="search-meta">
+        {{ total_results }} résultat(s) pour « {{ query }} »
+        {% if total_pages > 1 %}— page {{ current_page }}/{{ total_pages }}{% endif %}
+    </p>
+    {% endif %}
+
+    {% if query.is_empty() %}
+        <div class="search-empty">
+            <p>🔍 Tapez quelque chose dans la barre ci-dessus pour rechercher dans la bibliothèque.</p>
+        </div>
+    {% else if results.is_empty() %}
+        <div class="search-empty">
+            <p>📚 Aucun résultat pour « {{ query }} »</p>
+        </div>
+    {% else %}
+        <div class="search-grid">
+            {% for entry in results %}
+            <a href="/read?path={{ entry.file_path }}" class="search-card">
+                <div class="search-card-cover">
+                    {% if entry.has_cover %}
+                    <img src="/api/cover?file={{ entry.file_path }}" alt="Couverture de {{ entry.title }}" loading="lazy">
+                    {% else %}
+                    <span class="search-card-icon" aria-hidden="true">{{ entry.icon }}</span>
+                    {% endif %}
+                </div>
+                <div class="search-card-info">
+                    <div class="search-card-title">{{ entry.title }}</div>
+                    {% if entry.author.is_some() %}
+                    <div class="search-card-author">{{ entry.author.as_ref().unwrap() }}</div>
+                    {% endif %}
+                    <div class="search-card-path">{{ entry.parent_path }}</div>
+                </div>
+            </a>
+            {% endfor %}
+        </div>
+
+        {% if total_pages > 1 %}
+        <nav class="pagination" role="navigation" aria-label="Pagination">
+            {% if current_page > 1 %}
+            <a href="/search?q={{ query }}&page={{ current_page - 1 }}"
+               hx-get="/search?q={{ query }}&page={{ current_page - 1 }}"
+               hx-target="main"
+               class="btn-secondary pagination-btn" rel="prev">← Précédent</a>
+            {% endif %}
+            <span class="pagination-info">Page {{ current_page }} / {{ total_pages }}</span>
+            {% if current_page < total_pages %}
+            <a href="/search?q={{ query }}&page={{ current_page + 1 }}"
+               hx-get="/search?q={{ query }}&page={{ current_page + 1 }}"
+               hx-target="main"
+               class="btn-secondary pagination-btn" rel="next">Suivant →</a>
+            {% endif %}
+        </nav>
+        {% endif %}
+    {% endif %}
+</section>
+{% endblock %}

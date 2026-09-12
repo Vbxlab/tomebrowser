@@ -1,0 +1,42 @@
+[package]
+name = "tomebrowser"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+axum = { version = "0.8", features = ["multipart"] }
+tokio = { version = "1", features = ["full"] }
+tower = "0.5"
+tower-cookies = "0.11"
+askama = "0.13"
+rust-embed = "8"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+argon2 = "0.5"
+rusqlite = { version = "0.32", features = ["bundled"], optional = true }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio-rustls"], optional = true }
+epub = "2"
+lopdf = "0.34"
+rand = "0.8"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+chrono = { version = "0.4", features = ["serde"] }
+urlencoding = "2"
+
+[features]
+default = ["db-sqlite"]
+db-sqlite = ["dep:rusqlite"]
+db-mariadb = ["dep:sqlx", "sqlx/mysql"]
+db-postgres = ["dep:sqlx", "sqlx/postgres"]
+
+[dev-dependencies]
+tempfile = "3"
+tower = { version = "0.5", features = ["util"] }
+argon2 = { version = "0.5", features = ["password-hash"] }
+
+[profile.release]
+opt-level = 3
+strip = true
+lto = true

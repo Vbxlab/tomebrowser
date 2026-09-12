@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}TomeBrowser{% endblock %}</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <a href="#content" class="skip-link">Aller au contenu</a>
+
+    <header class="topbar" role="banner">
+        <div class="topbar-inner">
+            <a href="/" class="logo">📚 TomeBrowser</a>
+            <button class="nav-toggle" aria-label="Ouvrir le menu de navigation" aria-expanded="false" aria-controls="nav-menu">
+                <span class="nav-toggle-bar" aria-hidden="true"></span>
+                <span class="nav-toggle-bar" aria-hidden="true"></span>
+                <span class="nav-toggle-bar" aria-hidden="true"></span>
+            </button>
+            <nav class="nav-links" id="nav-menu" role="navigation" aria-label="Navigation principale">
+                <form action="/search" method="get" class="search-form" role="search">
+                    <input type="search" name="q" placeholder="Rechercher…" aria-label="Recherche">
+                </form>
+                {% if current_user.is_some() %}
+                <a href="/browse">Parcourir</a>
+                <a href="/account">Mon compte</a>
+                {% if current_user.as_ref().unwrap().is_admin %}
+                <a href="/admin">Admin</a>
+                {% endif %}
+                <form action="/logout" method="post" style="display: inline;">
+                    <button type="submit" class="nav-link-btn">Déconnexion</button>
+                </form>
+                {% else %}
+                <a href="/login">Connexion</a>
+                <a href="/privacy">Confidentialité</a>
+                {% endif %}
+            </nav>
+        </div>
+    </header>
+
+    <main class="content" id="content" role="main">
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="footer" role="contentinfo">
+        <p>TomeBrowser — Lecture en ligne · <a href="/privacy">Politique de confidentialité</a></p>
+    </footer>
+
+    {% block scripts %}{% endblock %}
+
+    <script>
+        // Menu burger pour mobile
+        (function() {
+            var toggle = document.querySelector('.nav-toggle');
+            var menu = document.getElementById('nav-menu');
+            if (!toggle || !menu) return;
+            toggle.addEventListener('click', function() {
+                var expanded = toggle.getAttribute('aria-expanded') === 'true';
+                toggle.setAttribute('aria-expanded', !expanded);
+                menu.classList.toggle('nav-open');
+            });
+        })();
+    </script>
+</body>
+</html>
