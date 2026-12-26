@@ -35,5 +35,5 @@ argon2_iterations = 2
 argon2_parallelism = 1
 
 [admin]
-# Premier utilisateur créé automatiquement au premier lancement
-# Mot de passe généré et affiché dans les logs
+# Définir le mot de passe de l admin initial (sinon mot de passe aléatoire dans les logs)
+# password = "mon-mot-de-passe"

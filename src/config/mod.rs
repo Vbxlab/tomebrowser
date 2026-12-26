@@ -151,8 +151,10 @@ impl Default for AuthConfig {
 
 #[derive(Debug, Clone, Deserialize, Default)]
 pub struct AdminConfig {
-    // Premier utilisateur créé automatiquement au premier lancement.
-    // Mot de passe généré et affiché dans les logs.
+    /// Premier utilisateur créé automatiquement au premier lancement.
+    /// Si `password` est défini, l'admin est créé avec ce mot de passe.
+    /// Sinon un mot de passe aléatoire est généré et affiché dans les logs.
+    pub password: Option<String>,
 }
 
 impl Config {

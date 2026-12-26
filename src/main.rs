@@ -170,7 +170,16 @@ fn init_admin_if_needed(db: &Arc<dyn Database>, config: &Config) {
         Ok(0) => {
             tracing::warn!("Aucun utilisateur — création de l'admin initial...");
 
-            let password = tomebrowser::auth::generate_password(24);
+            let password = match &config.admin.password {
+                Some(p) if !p.is_empty() => {
+                    if let Err(e) = tomebrowser::validation::validate_password(p) {
+                        tracing::error!("admin.password invalide: {}", e.message);
+                        panic!("admin.password invalide (voir validation: {})", e.message);
+                    }
+                    p.clone()
+                }
+                _ => tomebrowser::auth::generate_password(24),
+            };
             let password_hash = match tomebrowser::auth::hash_password(&password, &config.auth) {
                 Ok(h) => h,
                 Err(e) => {
