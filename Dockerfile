@@ -10,6 +10,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 WORKDIR /app
 COPY --from=builder /app/target/release/tomebrowser /app/tomebrowser
 COPY --from=builder /app/config.example.toml /app/config.example.toml
+COPY --from=builder /app/static /app/static
 EXPOSE 8080
 VOLUME ["/data/books", "/app/data"]
 CMD ["/app/tomebrowser"]
