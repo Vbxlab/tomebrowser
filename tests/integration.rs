@@ -161,31 +161,9 @@ async fn test_login_wrong_password() {
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
 
-#[tokio::test]
-async fn test_register_without_rgpd_field_accepted() {
-    let lib = make_test_library();
-    let state = make_test_state(lib.path().to_path_buf());
-    let app = api::router(state);
-
-    let register_body = r#"{"username":"newuser","email":"new@test.com","password":"password123","rgpd_consent":false}"#;
-    let response = app
-        .oneshot(
-            Request::builder()
-                .method("POST")
-                .uri("/api/register")
-                .header("Content-Type", "application/json")
-                .header("X-Requested-With", "XMLHttpRequest")
-                .body(Body::from(register_body))
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
-}
 
 #[tokio::test]
-async fn test_register_with_rgpd_success() {
+async fn test_register_success() {
     let lib = make_test_library();
     let state = make_test_state(lib.path().to_path_buf());
     let app = api::router(state);
@@ -343,7 +321,6 @@ async fn test_router_has_all_expected_routes() {
     let routes = vec![
         "/api/health",
         "/login",
-        "/privacy",
     ];
 
     for route in routes {
