@@ -19,7 +19,7 @@ use crate::models::{User, Metadata};
 use crate::security::RateLimiter;
 use crate::templates::{
     AccountTemplate, AdminTemplate, BrowseTemplate, ErrorTemplate, LoginTemplate,
-    PrivacyTemplate, ReaderTemplate, AdminUserEntry, SearchTemplate, SearchEntry,
+ReaderTemplate, AdminUserEntry, SearchTemplate, SearchEntry,
 };
 use crate::upload;
 use crate::validation;
@@ -105,6 +105,9 @@ pub fn router(state: AppState) -> Router {
         .route("/api/admin/permissions", post(create_permission))
         .route("/api/admin/settings", get(get_admin_settings).post(set_admin_settings))
         .route("/api/admin/rescan", post(rescan_now))
+        .route("/api/admin/epub-issues", get(get_epub_issues))
+        .route("/api/admin/epub-fix", post(fix_epub_file))
+        .route("/api/admin/epub-autofix", post(set_epub_autofix))
         .route("/api/admin/permissions/{id}", axum::routing::delete(delete_permission))
         .route("/api/upload", post(upload_handler))
         .route("/api/mkdir", post(mkdir_handler))
@@ -121,7 +124,6 @@ pub fn router(state: AppState) -> Router {
         .route("/account", get(account_page))
         .route("/admin", get(admin_page))
         .route("/api/admin/permissions/user/{user_id}", get(list_user_permissions))
-        .route("/privacy", get(privacy_page))
         .nest_service("/static", ServeDir::new("static"))
         .route("/search", get(search_page))
         .route("/api/metadata", get(get_metadata))
@@ -240,19 +242,6 @@ async fn api_register(
     cookies: Cookies,
     Json(req): Json<RegisterRequest>,
 ) -> Response {
-    // Consentement RGPD obligatoire
-    if !req.rgpd_consent {
-        return (
-            axum::http::StatusCode::BAD_REQUEST,
-            Json(AuthResponse {
-                success: false,
-                message: "Consentement RGPD requis".into(),
-                redirect: None,
-            }),
-        )
-            .into_response();
-    }
-
     // Validations côté serveur
     if let Err(e) = validation::validate_username(&req.username) {
         return (
@@ -1129,7 +1118,8 @@ async fn get_admin_settings(
     }
 
     let secs = current_scan_interval(&state);
-    Json(AdminSettings { scan_interval_hours: (secs as f64 / 3600.0 * 100.0).round() / 100.0 }).into_response()
+    let autofix = state.db.get_setting("epub_autofix").ok().flatten().as_deref() == Some("1");
+    Json(serde_json::json!({"scan_interval_hours": (secs as f64 / 3600.0 * 100.0).round() / 100.0, "epub_autofix": autofix})).into_response()
 }
 
 #[derive(Deserialize)]
@@ -1188,6 +1178,93 @@ async fn rescan_now(
     state.rescan_notify.notify_waiters();
     tracing::info!("Scan manuel demandé par {}", user.username);
     Json(serde_json::json!({"status": "ok", "message": "Scan lancé — le rapport apparaît dans les logs du conteneur"})).into_response()
+}
+
+// --- Réparation EPUB (admin) ---
+
+async fn get_epub_issues(State(state): State<AppState>, cookies: Cookies) -> Response {
+    let user = match get_current_user(&state, &cookies) {
+        Ok(u) => u,
+        Err(resp) => return resp,
+    };
+    if !user.is_admin {
+        return axum::http::StatusCode::FORBIDDEN.into_response();
+    }
+    let raw = state.db.get_setting("epub_issues").ok().flatten().unwrap_or_else(|| "[]".into());
+    let issues: serde_json::Value = serde_json::from_str(&raw).unwrap_or(serde_json::json!([]));
+    Json(issues).into_response()
+}
+
+#[derive(Deserialize)]
+struct EpubFixRequest {
+    path: String,
+}
+
+async fn fix_epub_file(
+    State(state): State<AppState>,
+    cookies: Cookies,
+    Json(req): Json<EpubFixRequest>,
+) -> Response {
+    let user = match get_current_user(&state, &cookies) {
+        Ok(u) => u,
+        Err(resp) => return resp,
+    };
+    if !user.is_admin {
+        return axum::http::StatusCode::FORBIDDEN.into_response();
+    }
+
+    // Anti path-traversal
+    let root = &state.config.library.root;
+    let full = root.join(&req.path);
+    let canonical = match full.canonicalize() {
+        Ok(c) => c,
+        Err(_) => return (axum::http::StatusCode::NOT_FOUND, "fichier introuvable").into_response(),
+    };
+    if !canonical.starts_with(root.canonicalize().unwrap_or_default()) {
+        return axum::http::StatusCode::FORBIDDEN.into_response();
+    }
+
+    match crate::metadata::epubfix::fix_epub(&canonical, root, &root.join(".fix-backups")) {
+        Ok((fixed, remaining)) => {
+            Json(serde_json::json!({
+                "status": "ok",
+                "message": format!("{} entrée(s) réparée(s), {} problème(s) restant(s)", fixed, remaining.len()),
+                "remaining": remaining.len(),
+            }))
+            .into_response()
+        }
+        Err(e) => (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({"status": "error", "message": e})),
+        )
+            .into_response(),
+    }
+}
+
+#[derive(Deserialize)]
+struct EpubAutofixRequest {
+    enabled: bool,
+}
+
+async fn set_epub_autofix(
+    State(state): State<AppState>,
+    cookies: Cookies,
+    Json(req): Json<EpubAutofixRequest>,
+) -> Response {
+    let user = match get_current_user(&state, &cookies) {
+        Ok(u) => u,
+        Err(resp) => return resp,
+    };
+    if !user.is_admin {
+        return axum::http::StatusCode::FORBIDDEN.into_response();
+    }
+    let val = if req.enabled { "1" } else { "0" };
+    if let Err(e) = state.db.set_setting("epub_autofix", val) {
+        tracing::error!("Écriture setting epub_autofix: {e}");
+        return axum::http::StatusCode::INTERNAL_SERVER_ERROR.into_response();
+    }
+    tracing::info!("EPUB auto-fix {} par {}", if req.enabled { "activé" } else { "désactivé" }, user.username);
+    Json(serde_json::json!({"status": "ok", "message": if req.enabled { "Réparation automatique activée (au prochain scan)" } else { "Réparation automatique désactivée" }})).into_response()
 }
 
 /// Intervalle de scan effectif (setting BD ou défaut config).
@@ -1271,26 +1348,6 @@ async fn admin_page(
         users: admin_entries,
     };
 
-    Html(template.render().unwrap_or_else(|e| format!("Erreur template: {e}")))
-        .into_response()
-}
-
-// --- T042 : Handler GET /privacy ---
-
-async fn privacy_page(
-    State(state): State<AppState>,
-    cookies: Cookies,
-) -> Response {
-    // Pas besoin d'auth pour la politique de confidentialité
-    let current_user = cookies
-        .get(SESSION_COOKIE_NAME)
-        .and_then(|c| {
-            let token = c.value().to_string();
-            state.sessions.verify_session(&token)
-        })
-        .and_then(|uid| state.db.get_user(uid).ok().flatten());
-
-    let template = PrivacyTemplate { current_user };
     Html(template.render().unwrap_or_else(|e| format!("Erreur template: {e}")))
         .into_response()
 }

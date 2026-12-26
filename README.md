@@ -13,7 +13,6 @@ Pensé comme un croisement entre **Calibre Web** (lecture de livres en ligne) et
 - **Permissions par dossier** — l'admin peut accorder des droits de lecture/écriture par chemin (ex: `/Sci-Fi` en lecture seule)
 - **Recherche** — par nom de fichier et métadonnées (titre, auteur), avec couvertures
 - **Upload et gestion de fichiers** — téléversement, création de dossiers, renommage, déplacement, suppression (selon permissions)
-- **Conformité RGPD** — consentement obligatoire à l'inscription, page de confidentialité, droit d'accès et d'effacement
 - **Métadonnées** — extraction automatique des métadonnées EPUB/PDF (titre, auteur, description, couverture), scan périodique
 - **Admin initial automatique** — au premier lancement, un compte admin est créé avec un mot de passe aléatoire affiché dans les logs
 

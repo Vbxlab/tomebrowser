@@ -1,6 +1,8 @@
 // T052 — Extraction de métadonnées (EPUB, PDF)
 // T053 — Scan périodique de la bibliothèque
 
+pub mod epubfix;
+
 use crate::db::Database;
 use crate::models::Metadata;
 use std::path::{Path, PathBuf};
@@ -208,7 +210,107 @@ pub fn scan_library(root: &Path, db: &dyn Database) -> Result<ScanReport, ScanEr
         report.errors.len()
     );
 
+    // Vérification / réparation des EPUB défectueux
+    match check_and_fix_library(root, db) {
+        Ok((issues, fixed)) => {
+            if fixed > 0 {
+                tracing::info!("EPUB réparés automatiquement: {fixed}");
+            }
+            if let Ok(json) = serde_json::to_string(&issues) {
+                if let Err(e) = db.set_setting("epub_issues", &json) {
+                    tracing::warn!("Impossible de stocker les problèmes EPUB: {e}");
+                }
+            }
+        }
+        Err(e) => {
+            tracing::warn!("Vérification EPUB: {e}");
+        }
+    }
+
     Ok(report)
+}
+
+/// Vérifie tous les EPUB de la bibliothèque. Si le réglage `epub_autofix`
+/// est "1", répare automatiquement ; sinon enregistre seulement les problèmes
+/// (visibles + corrigeables depuis le panneau d'administration).
+fn check_and_fix_library(
+    root: &Path,
+    db: &dyn Database,
+) -> Result<(Vec<serde_json::Value>, usize), Box<dyn std::error::Error + Send + Sync>> {
+    let autofix =
+        db.get_setting("epub_autofix").ok().flatten().as_deref() == Some("1");
+    let backup_dir = root.join(".fix-backups");
+    let mut all: Vec<serde_json::Value> = Vec::new();
+    let mut total_fixed = 0usize;
+    let mut reported_files = 0usize; // garde-fou : 100 fichiers max dans le rapport
+
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(&dir)? {
+            let entry = entry?;
+            let name = entry.file_name().to_string_lossy().to_string();
+            let path = entry.path();
+            if name.starts_with('.') {
+                continue;
+            }
+            if path.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            if !path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("epub"))
+                .unwrap_or(false)
+            {
+                continue;
+            }
+            if reported_files >= 100 {
+                continue;
+            }
+            let rel = path
+                .strip_prefix(root)
+                .unwrap_or(&path)
+                .to_string_lossy()
+                .to_string();
+
+            let (fixed, remaining) = if autofix {
+                match epubfix::fix_epub(&path, root, &backup_dir) {
+                    Ok(r) => r,
+                    Err(e) => {
+                        reported_files += 1;
+                        all.push(serde_json::json!({"path": rel, "message": format!("archive corrompue ({e})")}));
+                        continue;
+                    }
+                }
+            } else {
+                (0usize, epubfix::check_epub(&path).unwrap_or_default())
+            };
+            total_fixed += fixed;
+
+            if remaining.is_empty() {
+                match epubfix::check_epub(&path) {
+                    Err(e) if reported_files < 100 => {
+                        reported_files += 1;
+                        all.push(serde_json::json!({"path": rel, "message": format!("archive corrompue ({e})")}));
+                    }
+                    _ => {}
+                }
+                continue;
+            }
+
+            reported_files += 1;
+            for issue in remaining {
+                all.push(serde_json::json!({
+                    "path": rel,
+                    "entry": issue.entry,
+                    "message": issue.message,
+                    "fixable": issue.fixable,
+                }));
+            }
+        }
+    }
+    Ok((all, total_fixed))
 }
 
 /// Fonction récursive pour parcourir les dossiers.

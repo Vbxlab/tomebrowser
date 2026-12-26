@@ -51,13 +51,6 @@ pub struct AdminTemplate {
     pub users: Vec<AdminUserEntry>,
 }
 
-/// Page de politique de confidentialité (/privacy).
-#[derive(Debug, Clone, Template)]
-#[template(path = "privacy.html")]
-pub struct PrivacyTemplate {
-    pub current_user: Option<User>,
-}
-
 /// Une entrée du fil d'Ariane (breadcrumb).
 #[derive(Debug, Clone)]
 pub struct BreadcrumbEntry {

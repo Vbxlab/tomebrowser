@@ -71,6 +71,17 @@
         <button type="submit" class="btn-secondary">Enregistrer</button>
         <span id="scan-settings-msg" style="display:none;margin-left:.5rem;"></span>
     </form>
+    <form id="autofix-form" style="margin-top:.75rem;">
+        <label><input type="checkbox" id="epub-autofix"> Réparer automatiquement les EPUB défectueux au scan (original sauvegardé dans <code>/.fix-backups</code>)</label>
+        <button type="submit" class="btn-secondary">Enregistrer</button>
+        <span id="autofix-msg" style="display:none;margin-left:.5rem;"></span>
+    </form>
+</section>
+
+<!-- Problèmes EPUB détectés -->
+<section>
+    <h2>🔧 EPUB à problème <button type="button" class="btn-secondary" id="epub-issues-refresh">↻</button></h2>
+    <div id="epub-issues-list">Chargement…</div>
 </section>
 
 <!-- Modal de gestion des permissions -->
@@ -225,7 +236,7 @@ function escapeHtml(str) {
     return div.innerHTML;
 }
 
-// --- Réglages généraux : intervalle de scan ---
+// --- Réglages généraux : intervalle de scan + auto-fix EPUB + liste des problèmes ---
 (async function initScanSettings() {
     const input = document.getElementById('scan-interval');
     if (!input) return;
@@ -236,7 +247,82 @@ function escapeHtml(str) {
             input.value = data.scan_interval_hours;
         }
     } catch (e) { /* défaut silencieux */ }
+
+    // Auto-fix EPUB
+    try {
+        const resp = await fetch('/api/admin/settings', { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+        if (resp.ok) {
+            const data = await resp.json();
+            document.getElementById('epub-autofix').checked = !!data.epub_autofix;
+        }
+    } catch (e) { /* ignore */ }
+
+    loadEpubIssues();
 })();
+
+async function loadEpubIssues() {
+    const list = document.getElementById('epub-issues-list');
+    if (!list) return;
+    try {
+        const resp = await fetch('/api/admin/epub-issues', { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+        const issues = await resp.json();
+        if (!Array.isArray(issues) || issues.length === 0) {
+            list.textContent = 'Aucun problème détecté au dernier scan ✅';
+            return;
+        }
+        const byFile = {};
+        issues.forEach(i => { (byFile[i.path] = byFile[i.path] || []).push(i); });
+        list.innerHTML = '';
+        Object.entries(byFile).forEach(([path, items]) => {
+            const line = document.createElement('div');
+            line.style.marginBottom = '.4rem';
+            const fixBtn = items.some(i => i.fixable)
+                ? `<button type="button" class="btn-secondary btn-sm" onclick="fixEpubFile('${escapeHtml(path).replace(/'/g, "\\'")}', this)">Corriger</button> `
+                : '';
+            line.innerHTML = `${fixBtn}<code>${escapeHtml(path)}</code> <small>${escapeHtml(items.map(i => i.entry ? (i.entry + ' — ' + i.message) : i.message).join(' · '))}</small>`;
+            list.appendChild(line);
+        });
+    } catch (e) {
+        list.textContent = 'Erreur de chargement';
+    }
+}
+
+async function fixEpubFile(path, btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳';
+    try {
+        const resp = await fetch('/api/admin/epub-fix', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            body: JSON.stringify({ path }),
+        });
+        const data = await resp.json();
+        alert(data.message || 'Terminé');
+    } catch (e) {
+        alert('Erreur réseau');
+    }
+    loadEpubIssues();
+}
+
+const autofixForm = document.getElementById('autofix-form');
+if (autofixForm) {
+    autofixForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const msg = document.getElementById('autofix-msg');
+        try {
+            const resp = await fetch('/api/admin/epub-autofix', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                body: JSON.stringify({ enabled: document.getElementById('epub-autofix').checked }),
+            });
+            const data = await resp.json();
+            msg.textContent = data.message || 'Erreur';
+        } catch (err) {
+            msg.textContent = 'Erreur réseau';
+        }
+        msg.style.display = 'inline';
+    });
+}
 
 const scanForm = document.getElementById('scan-settings-form');
 if (scanForm) {
