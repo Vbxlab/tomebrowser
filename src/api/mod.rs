@@ -83,6 +83,8 @@ pub struct AppState {
     pub sessions: Arc<SessionStore>,
     pub rate_limiter: Arc<RateLimiter>,
     pub metadata_cache: Arc<MetadataCache>,
+    /// Notifié pour déclencher un scan manuel immédiat.
+    pub rescan_notify: Arc<tokio::sync::Notify>,
 }
 
 pub fn router(state: AppState) -> Router {
@@ -102,6 +104,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/progress", get(get_progress).post(set_progress))
         .route("/api/admin/permissions", post(create_permission))
         .route("/api/admin/settings", get(get_admin_settings).post(set_admin_settings))
+        .route("/api/admin/rescan", post(rescan_now))
         .route("/api/admin/permissions/{id}", axum::routing::delete(delete_permission))
         .route("/api/upload", post(upload_handler))
         .route("/api/mkdir", post(mkdir_handler))
@@ -1110,7 +1113,7 @@ async fn account_change_password(
 
 #[derive(serde::Serialize)]
 struct AdminSettings {
-    scan_interval_minutes: u64,
+    scan_interval_hours: f64,
 }
 
 async fn get_admin_settings(
@@ -1126,12 +1129,12 @@ async fn get_admin_settings(
     }
 
     let secs = current_scan_interval(&state);
-    Json(AdminSettings { scan_interval_minutes: secs / 60 }).into_response()
+    Json(AdminSettings { scan_interval_hours: (secs as f64 / 3600.0 * 100.0).round() / 100.0 }).into_response()
 }
 
 #[derive(Deserialize)]
 struct SetScanIntervalRequest {
-    scan_interval_minutes: u64,
+    scan_interval_hours: f64,
 }
 
 async fn set_admin_settings(
@@ -1147,7 +1150,9 @@ async fn set_admin_settings(
         return axum::http::StatusCode::FORBIDDEN.into_response();
     }
 
-    if req.scan_interval_minutes == 0 || req.scan_interval_minutes > 60 * 24 * 7 {
+    // Bornes : 1 minute (0.0167h) à 7 jours
+    let secs = (req.scan_interval_hours * 3600.0).round() as u64;
+    if secs < 60 || secs > 7 * 24 * 3600 {
         return (
             axum::http::StatusCode::BAD_REQUEST,
             Json(serde_json::json!({"status": "error", "message": "Intervalle invalide (1 minute à 7 jours)"})),
@@ -1155,7 +1160,7 @@ async fn set_admin_settings(
             .into_response();
     }
 
-    if let Err(e) = state.db.set_setting("scan_interval_seconds", &(req.scan_interval_minutes * 60).to_string()) {
+    if let Err(e) = state.db.set_setting("scan_interval_seconds", &secs.to_string()) {
         tracing::error!("Écriture setting scan_interval_seconds: {e}");
         return (
             axum::http::StatusCode::INTERNAL_SERVER_ERROR,
@@ -1164,8 +1169,25 @@ async fn set_admin_settings(
             .into_response();
     }
 
-    tracing::info!("Intervalle de scan réglé à {} minutes par {}", req.scan_interval_minutes, user.username);
-    Json(serde_json::json!({"status": "ok", "message": format!("Intervalle de scan réglé à {} minutes (effectif au prochain cycle)", req.scan_interval_minutes)})).into_response()
+    tracing::info!("Intervalle de scan réglé à {:.2}h par {}", req.scan_interval_hours, user.username);
+    Json(serde_json::json!({"status": "ok", "message": format!("Intervalle de scan réglé à {:.2} h (effectif au prochain cycle)", req.scan_interval_hours)})).into_response()
+}
+
+/// Déclenche un scan immédiat (flag relu par la boucle de scan, en plus du timer).
+async fn rescan_now(
+    State(state): State<AppState>,
+    cookies: Cookies,
+) -> Response {
+    let user = match get_current_user(&state, &cookies) {
+        Ok(u) => u,
+        Err(resp) => return resp,
+    };
+    if !user.is_admin {
+        return axum::http::StatusCode::FORBIDDEN.into_response();
+    }
+    state.rescan_notify.notify_waiters();
+    tracing::info!("Scan manuel demandé par {}", user.username);
+    Json(serde_json::json!({"status": "ok", "message": "Scan lancé — le rapport apparaît dans les logs du conteneur"})).into_response()
 }
 
 /// Intervalle de scan effectif (setting BD ou défaut config).

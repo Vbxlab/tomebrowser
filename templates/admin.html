@@ -66,8 +66,8 @@
 <section>
     <h2>⚙️ Réglages généraux</h2>
     <form id="scan-settings-form">
-        <label for="scan-interval">Intervalle de scan de la bibliothèque (minutes) :</label>
-        <input type="number" id="scan-interval" min="1" max="10000" style="width: 6rem;">
+        <label for="scan-interval">Intervalle de scan de la bibliothèque (heures) :</label>
+        <input type="number" id="scan-interval" min="0.0167" max="168" step="0.1" style="width: 6rem;">
         <button type="submit" class="btn-secondary">Enregistrer</button>
         <span id="scan-settings-msg" style="display:none;margin-left:.5rem;"></span>
     </form>
@@ -233,7 +233,7 @@ function escapeHtml(str) {
         const resp = await fetch('/api/admin/settings', { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
         if (resp.ok) {
             const data = await resp.json();
-            input.value = data.scan_interval_minutes;
+            input.value = data.scan_interval_hours;
         }
     } catch (e) { /* défaut silencieux */ }
 })();
@@ -248,7 +248,7 @@ if (scanForm) {
             const resp = await fetch('/api/admin/settings', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
-                body: JSON.stringify({ scan_interval_minutes: parseInt(input.value, 10) }),
+                body: JSON.stringify({ scan_interval_hours: parseFloat(input.value) }),
             });
             const data = await resp.json();
             msg.textContent = data.message || 'Erreur';

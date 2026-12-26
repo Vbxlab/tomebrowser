@@ -13,6 +13,11 @@
         <button class="btn-secondary btn-mkdir" onclick="openMkdirModal()" aria-label="Créer un nouveau dossier">
             📁 Nouveau dossier
         </button>
+        {% if current_user.as_ref().unwrap().is_admin %}
+        <button class="btn-secondary btn-rescan" onclick="forceScan(this)" aria-label="Forcer un scan de la bibliothèque">
+            🔄 Forcer un scan
+        </button>
+        {% endif %}
     </div>
     {% endif %}
 
@@ -678,5 +683,24 @@
         return (bytes / 1073741824).toFixed(1) + " Go";
     }
 })();
+
+async function forceScan(btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ Scan en cours…';
+    try {
+        const resp = await fetch('/api/admin/rescan', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            body: '{}',
+        });
+        const data = await resp.json();
+        alert(data.message || (resp.ok ? 'Scan lancé' : 'Erreur'));
+    } catch (err) {
+        alert('Erreur réseau');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '🔄 Forcer un scan';
+    }
+}
 </script>
 {% endblock %}

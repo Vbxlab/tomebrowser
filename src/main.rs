@@ -41,6 +41,8 @@ async fn main() {
     let scan_db = database.clone();
     let scan_root = config.library.root.clone();
     let scan_interval = config.library.scan_interval.clone();
+    let rescan_notify = std::sync::Arc::new(tokio::sync::Notify::new());
+    let loop_notify = rescan_notify.clone();
     tokio::spawn(async move {
         tracing::info!("Scan initial de la bibliothèque: {}", scan_root.display());
         match tomebrowser::metadata::scan_library(&scan_root, scan_db.as_ref()) {
@@ -78,7 +80,12 @@ async fn main() {
                 Err(e) => tracing::warn!("Lecture setting scan_interval_seconds: {e}"),
             }
 
-            tokio::time::sleep(std::time::Duration::from_secs(interval)).await;
+            tokio::select! {
+                _ = tokio::time::sleep(std::time::Duration::from_secs(interval)) => {},
+                _ = loop_notify.notified() => {
+                    tracing::info!("Scan immédiat déclenché manuellement (au lieu d'attendre {}s)", interval);
+                }
+            }
 
             tracing::info!("Scan périodique de la bibliothèque (toutes les {}s)...", interval);
             match tomebrowser::metadata::scan_library(&scan_root, scan_db.as_ref()) {
@@ -104,6 +111,7 @@ async fn main() {
         sessions: Arc::new(SessionStore::new()),
         rate_limiter: Arc::new(RateLimiter::new(5, Duration::from_secs(60))),
         metadata_cache: Arc::new(MetadataCache::new()),
+        rescan_notify,
     };
 
     let app = axum::Router::new()
