@@ -5,9 +5,9 @@
 {% block head %}
 {# epub.js et pdf.js seront ajoutés plus tard dans /static/js/ — graceful degradation #}
 {% if file_format == "epub" %}
-<script src="/static/js/epub.js" defer></script>
+<script src="/static/js/epub.min.js" defer></script>
 {% elif file_format == "pdf" %}
-<script src="/static/js/pdf.js" defer></script>
+<script src="/static/js/pdf.min.js" defer></script>
 {% endif %}
 <script src="/static/js/reader.js" defer></script>
 {% endblock %}

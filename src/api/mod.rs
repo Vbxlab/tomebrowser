@@ -6,6 +6,7 @@ use axum::{
     Json, Router,
 };
 use axum::extract::Multipart;
+use tower_http::services::ServeDir;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -107,6 +108,7 @@ pub fn router(state: AppState) -> Router {
         .route("/api/move", post(move_handler))
         .route("/api/delete", post(delete_handler))
         .route("/account/delete", post(account_delete))
+        .route("/account/password", post(account_change_password))
         .route("/logout", get(logout).post(logout))
         // Pages GET
         .route("/login", get(login_page))
@@ -116,6 +118,7 @@ pub fn router(state: AppState) -> Router {
         .route("/admin", get(admin_page))
         .route("/api/admin/permissions/user/{user_id}", get(list_user_permissions))
         .route("/privacy", get(privacy_page))
+        .nest_service("/static", ServeDir::new("static"))
         .route("/search", get(search_page))
         .route("/api/metadata", get(get_metadata))
         .route("/api/cover", get(get_cover))
@@ -1009,6 +1012,97 @@ async fn account_delete(
 
     // Rediriger vers /login avec un message
     Redirect::to("/login?msg=account_deleted").into_response()
+}
+
+// --- T038b : Handler POST /account/password ---
+
+#[derive(Deserialize)]
+struct ChangePasswordRequest {
+    current_password: String,
+    new_password: String,
+}
+
+async fn account_change_password(
+    State(state): State<AppState>,
+    cookies: Cookies,
+    Json(req): Json<ChangePasswordRequest>,
+) -> Response {
+    let user = match get_current_user(&state, &cookies) {
+        Ok(u) => u,
+        Err(resp) => return resp,
+    };
+
+    // Vérifier le mot de passe actuel (re-auth obligatoire)
+    if !auth::verify_password(&req.current_password, &user.password_hash).unwrap_or(false) {
+        return (
+            axum::http::StatusCode::UNAUTHORIZED,
+            Json(AuthResponse {
+                success: false,
+                message: "Mot de passe actuel incorrect".into(),
+                redirect: None,
+            }),
+        )
+            .into_response();
+    }
+
+    // Validation du nouveau mot de passe
+    if let Err(e) = validation::validate_password(&req.new_password) {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(AuthResponse {
+                success: false,
+                message: e.message,
+                redirect: None,
+            }),
+        )
+            .into_response();
+    }
+
+    // Hacher et mettre à jour
+    let new_hash = match auth::hash_password(&req.new_password, &state.config.auth) {
+        Ok(h) => h,
+        Err(e) => {
+            tracing::error!("Erreur hash nouveau mot de passe: {e}");
+            return (
+                axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+                Json(AuthResponse {
+                    success: false,
+                    message: "Erreur interne".into(),
+                    redirect: None,
+                }),
+            )
+                .into_response();
+        }
+    };
+
+    let mut updated = user.clone();
+    updated.password_hash = new_hash;
+    updated.updated_at = chrono::Utc::now();
+    if let Err(e) = state.db.update_user(&updated) {
+        tracing::error!("Erreur update_user (mot de passe): {e}");
+        return (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            Json(AuthResponse {
+                success: false,
+                message: "Erreur interne".into(),
+                redirect: None,
+            }),
+        )
+            .into_response();
+    }
+
+    // Sécurité : invalider les autres sessions de l'utilisateur,
+    // on garde la session courante pour éviter une déconnexion surprise.
+    if let Some(c) = cookies.get(SESSION_COOKIE_NAME) {
+        state.sessions.destroy_other_sessions(user.id, c.value());
+    }
+
+    Json(AuthResponse {
+        success: true,
+        message: "Mot de passe changé avec succès".into(),
+        redirect: Some("/account".into()),
+    })
+    .into_response()
 }
 
 // --- T041 : Handler GET /admin ---

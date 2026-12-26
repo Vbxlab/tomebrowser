@@ -104,6 +104,14 @@ impl SessionStore {
         self.sessions.lock().unwrap().get(token).copied()
     }
 
+    /// Détruit toutes les sessions d'un utilisateur sauf le token courant.
+    pub fn destroy_other_sessions(&self, user_id: i64, keep_token: &str) {
+        self.sessions
+            .lock()
+            .unwrap()
+            .retain(|token, &mut uid| uid != user_id || token == keep_token);
+    }
+
     /// Détruit une session.
     pub fn destroy_session(&self, token: &str) {
         self.sessions.lock().unwrap().remove(token);
