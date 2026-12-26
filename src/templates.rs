@@ -29,7 +29,6 @@ pub struct AccountTemplate {
     pub email: String,
     pub is_admin: bool,
     pub created_at: String,
-    pub rgpd_consent_at: Option<String>,
 }
 
 /// Entrée utilisateur pour le panneau admin.

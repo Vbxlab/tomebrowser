@@ -233,8 +233,6 @@ struct RegisterRequest {
     username: String,
     email: String,
     password: String,
-    #[serde(default)]
-    rgpd_consent: bool,
 }
 
 async fn api_register(
@@ -340,7 +338,6 @@ async fn api_register(
         email: req.email.clone(),
         password_hash,
         is_admin: is_first_user,
-        rgpd_consent_at: Some(now),
         created_at: now,
         updated_at: now,
     };
@@ -961,7 +958,6 @@ async fn account_page(
         email: user.email,
         is_admin: user.is_admin,
         created_at: user.created_at.format("%d/%m/%Y %H:%M").to_string(),
-        rgpd_consent_at: user.rgpd_consent_at.map(|dt| dt.format("%d/%m/%Y %H:%M").to_string()),
     };
 
     Html(template.render().unwrap_or_else(|e| format!("Erreur template: {e}")))

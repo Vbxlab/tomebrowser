@@ -49,6 +49,19 @@ impl Database for SqliteDb {
         conn.execute_batch(sql)?;
         let sql2 = include_str!("../../migrations/sqlite/002_settings.sql");
         conn.execute_batch(sql2)?;
+        // Migration 003 (optionnelle : 003 existait déjà si install antérieure)
+        let has_rgpd: bool = conn
+            .query_row(
+                "SELECT COUNT(*) > 0 FROM pragma_table_info('users') WHERE name = 'rgpd_consent_at'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(false);
+        if has_rgpd {
+            let sql3 = include_str!("../../migrations/sqlite/003_drop_rgpd.sql");
+            conn.execute_batch(sql3)?;
+            tracing::info!("Migration 003 (drop rgpd) appliquée");
+        }
         tracing::info!("Migrations SQLite appliquées");
         Ok(())
     }
@@ -78,14 +91,13 @@ impl Database for SqliteDb {
     fn create_user(&self, user: &User) -> DbResult<()> {
         let conn = self.conn.lock().unwrap();
         conn.execute(
-            "INSERT INTO users (username, email, password_hash, is_admin, rgpd_consent_at, created_at, updated_at)\n\
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO users (username, email, password_hash, is_admin, created_at, updated_at)\n\
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 user.username,
                 user.email,
                 user.password_hash,
                 user.is_admin as i64,
-                user.rgpd_consent_at.map(|dt| dt.to_rfc3339()),
                 user.created_at.to_rfc3339(),
                 user.updated_at.to_rfc3339(),
             ],
@@ -96,21 +108,17 @@ impl Database for SqliteDb {
     fn get_user(&self, id: i64) -> DbResult<Option<User>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT id, username, email, password_hash, is_admin, rgpd_consent_at, created_at, updated_at\n\
+            "SELECT id, username, email, password_hash, is_admin, created_at, updated_at\n\
              FROM users WHERE id = ?1",
         )?;
         let user = stmt
             .query_row(params![id], |row| {
-                let rgpd: Option<String> = row.get(5)?;
                 Ok(User {
                     id: row.get(0)?,
                     username: row.get(1)?,
                     email: row.get(2)?,
                     password_hash: row.get(3)?,
                     is_admin: row.get::<_, i64>(4)? != 0,
-                    rgpd_consent_at: rgpd
-                        .as_deref()
-                        .and_then(|s| parse_datetime(s).ok()),
                     created_at: parse_datetime_col(row, 6).unwrap_or(Utc::now()),
                     updated_at: parse_datetime_col(row, 7).unwrap_or(Utc::now()),
                 })
@@ -122,21 +130,17 @@ impl Database for SqliteDb {
     fn get_user_by_username(&self, username: &str) -> DbResult<Option<User>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT id, username, email, password_hash, is_admin, rgpd_consent_at, created_at, updated_at\n\
+            "SELECT id, username, email, password_hash, is_admin, created_at, updated_at\n\
              FROM users WHERE username = ?1",
         )?;
         let user = stmt
             .query_row(params![username], |row| {
-                let rgpd: Option<String> = row.get(5)?;
                 Ok(User {
                     id: row.get(0)?,
                     username: row.get(1)?,
                     email: row.get(2)?,
                     password_hash: row.get(3)?,
                     is_admin: row.get::<_, i64>(4)? != 0,
-                    rgpd_consent_at: rgpd
-                        .as_deref()
-                        .and_then(|s| parse_datetime(s).ok()),
                     created_at: parse_datetime_col(row, 6).unwrap_or(Utc::now()),
                     updated_at: parse_datetime_col(row, 7).unwrap_or(Utc::now()),
                 })
@@ -148,21 +152,17 @@ impl Database for SqliteDb {
     fn get_user_by_email(&self, email: &str) -> DbResult<Option<User>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT id, username, email, password_hash, is_admin, rgpd_consent_at, created_at, updated_at\n\
+            "SELECT id, username, email, password_hash, is_admin, created_at, updated_at\n\
              FROM users WHERE email = ?1",
         )?;
         let user = stmt
             .query_row(params![email], |row| {
-                let rgpd: Option<String> = row.get(5)?;
                 Ok(User {
                     id: row.get(0)?,
                     username: row.get(1)?,
                     email: row.get(2)?,
                     password_hash: row.get(3)?,
                     is_admin: row.get::<_, i64>(4)? != 0,
-                    rgpd_consent_at: rgpd
-                        .as_deref()
-                        .and_then(|s| parse_datetime(s).ok()),
                     created_at: parse_datetime_col(row, 6).unwrap_or(Utc::now()),
                     updated_at: parse_datetime_col(row, 7).unwrap_or(Utc::now()),
                 })
@@ -174,21 +174,17 @@ impl Database for SqliteDb {
     fn list_users(&self) -> DbResult<Vec<User>> {
         let conn = self.conn.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT id, username, email, password_hash, is_admin, rgpd_consent_at, created_at, updated_at\n\
+            "SELECT id, username, email, password_hash, is_admin, created_at, updated_at\n\
              FROM users ORDER BY id",
         )?;
         let users = stmt
             .query_map([], |row| {
-                let rgpd: Option<String> = row.get(5)?;
                 Ok(User {
                     id: row.get(0)?,
                     username: row.get(1)?,
                     email: row.get(2)?,
                     password_hash: row.get(3)?,
                     is_admin: row.get::<_, i64>(4)? != 0,
-                    rgpd_consent_at: rgpd
-                        .as_deref()
-                        .and_then(|s| parse_datetime(s).ok()),
                     created_at: parse_datetime_col(row, 6).unwrap_or(Utc::now()),
                     updated_at: parse_datetime_col(row, 7).unwrap_or(Utc::now()),
                 })
@@ -202,13 +198,12 @@ impl Database for SqliteDb {
         let conn = self.conn.lock().unwrap();
         conn.execute(
             "UPDATE users SET username = ?1, email = ?2, password_hash = ?3, is_admin = ?4,\n\
-             rgpd_consent_at = ?5, updated_at = ?6 WHERE id = ?7",
+             updated_at = ?5 WHERE id = ?6",
             params![
                 user.username,
                 user.email,
                 user.password_hash,
                 user.is_admin as i64,
-                user.rgpd_consent_at.map(|dt| dt.to_rfc3339()),
                 user.updated_at.to_rfc3339(),
                 user.id,
             ],

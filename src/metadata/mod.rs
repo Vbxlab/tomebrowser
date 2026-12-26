@@ -268,6 +268,30 @@ fn check_and_fix_library(
             if reported_files >= 100 {
                 continue;
             }
+
+            // PDF — on vérifie seulement que le fichier est lisible
+            if path
+                .extension()
+                .and_then(|e| e.to_str())
+                .map(|e| e.eq_ignore_ascii_case("pdf"))
+                .unwrap_or(false)
+            {
+                if lopdf::Document::load(&path).is_err() {
+                    reported_files += 1;
+                    let rel = path
+                        .strip_prefix(root)
+                        .unwrap_or(&path)
+                        .to_string_lossy()
+                        .to_string();
+                    all.push(serde_json::json!({
+                        "path": rel,
+                        "message": "PDF corrompu ou illisible (non réparable)",
+                        "fixable": false,
+                    }));
+                }
+                continue;
+            }
+
             let rel = path
                 .strip_prefix(root)
                 .unwrap_or(&path)

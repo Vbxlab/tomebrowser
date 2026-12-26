@@ -217,7 +217,6 @@ fn init_admin_if_needed(db: &Arc<dyn Database>, config: &Config) {
                 email: "admin@localhost".to_string(),
                 password_hash,
                 is_admin: true,
-                rgpd_consent_at: Some(now),
                 created_at: now,
                 updated_at: now,
             };

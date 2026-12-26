@@ -9,7 +9,6 @@ pub struct User {
     pub email: String,
     pub password_hash: String,
     pub is_admin: bool,
-    pub rgpd_consent_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

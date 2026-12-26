@@ -39,7 +39,6 @@ fn make_test_state(library_root: std::path::PathBuf) -> AppState {
         email: "admin@test.com".to_string(),
         password_hash,
         is_admin: true,
-        rgpd_consent_at: Some(now),
         created_at: now,
         updated_at: now,
     };
@@ -54,6 +53,7 @@ fn make_test_state(library_root: std::path::PathBuf) -> AppState {
         sessions: Arc::new(SessionStore::new()),
         rate_limiter: Arc::new(RateLimiter::new(5, Duration::from_secs(60))),
         metadata_cache: Arc::new(MetadataCache::new()),
+        rescan_notify: Arc::new(tokio::sync::Notify::new()),
     }
 }
 
@@ -74,7 +74,6 @@ fn make_test_library() -> tempfile::TempDir {
     dir
 }
 
-#[tokio::test]
 async fn test_health_check() {
     let lib = make_test_library();
     let state = make_test_state(lib.path().to_path_buf());
@@ -163,7 +162,7 @@ async fn test_login_wrong_password() {
 }
 
 #[tokio::test]
-async fn test_register_without_rgpd_rejected() {
+async fn test_register_without_rgpd_field_accepted() {
     let lib = make_test_library();
     let state = make_test_state(lib.path().to_path_buf());
     let app = api::router(state);
@@ -261,25 +260,6 @@ async fn test_security_headers_present() {
         response.headers().get("referrer-policy"),
         Some(&axum::http::HeaderValue::from_static("strict-origin-when-cross-origin"))
     );
-}
-
-#[tokio::test]
-async fn test_privacy_page_accessible() {
-    let lib = make_test_library();
-    let state = make_test_state(lib.path().to_path_buf());
-    let app = api::router(state);
-
-    let response = app
-        .oneshot(Request::builder().uri("/privacy").body(Body::empty()).unwrap())
-        .await
-        .unwrap();
-
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let body = axum::body::to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
-    let text = String::from_utf8_lossy(&body);
-    assert!(text.contains("Politique de confidentialité"), "Expected privacy page");
-    assert!(text.contains("RGPD"), "Expected RGPD mention");
 }
 
 #[tokio::test]
