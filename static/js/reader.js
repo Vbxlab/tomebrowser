@@ -67,7 +67,17 @@
                 width: "100%",
                 height: "100%",
                 spread: "none",
+                allowScriptedContent: false,
             });
+
+            // Fond écru + texte sombre dans le cadre de lecture
+            try {
+                rendition.themes.default({
+                    body: { background: "#f7f2e8 !important", color: "#2b2620 !important" },
+                    a: { color: "#1f4fa8 !important" },
+                    "*": { background: "transparent !important" },
+                });
+            } catch (e) { /* style cosmétique, on ignore l'échec */ }
 
             // Restauration de la position
             var displayTarget = savedCfi ? savedCfi : undefined;
@@ -148,7 +158,7 @@
 
         // Configurer le worker (sera ajouté plus tard avec pdf.js)
         if (pdfjsLib.GlobalWorkerOptions) {
-            pdfjsLib.GlobalWorkerOptions.workerSrc = "/static/js/pdf.worker.js";
+            pdfjsLib.GlobalWorkerOptions.workerSrc = "/static/js/pdf.worker.min.js";
         }
 
         var currentPage = 1;

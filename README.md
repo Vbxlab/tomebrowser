@@ -45,7 +45,7 @@ Le `Dockerfile` inclus fait un build multi-stage (image finale basée sur Debian
 
 ### Assets frontend (obligatoire)
 
-Les librairies JavaScript ne sont pas incluses dans le dépôt. Avant le premier lancement, téléchargez-les :
+Seules les librairies tierces sont à télécharger (JSZip, incluse dans le dépôt, est requise par epub.js ; les scripts applicatifs `reader.js` et les CSS sont dans le dépôt) :
 
 ```bash
 cd static/js
@@ -56,6 +56,9 @@ wget https://unpkg.com/htmx.org/dist/htmx.min.js
 # epub.js — lecteur EPUB côté client
 wget https://unpkg.com/epubjs/dist/epub.min.js
 
+# JSZip — REQUIS par epub.js (décompression des EPUB) — doit être chargé AVANT epub.js
+wget https://unpkg.com/jszip@3.10.1/dist/jszip.min.js
+
 # pdf.js v3 (format UMD, compatible) — lecteur PDF côté client
 wget https://unpkg.com/pdfjs-dist@3.11.174/legacy/build/pdf.min.js
 wget https://unpkg.com/pdfjs-dist@3.11.174/legacy/build/pdf.worker.min.js
@@ -63,14 +66,18 @@ wget https://unpkg.com/pdfjs-dist@3.11.174/legacy/build/pdf.worker.min.js
 
 > ⚠️ **pdf.js v4+ utilise des modules ES (.mjs) non compatibles avec le code actuel.** Restez en v3.11.174.
 
-Vérifiez que `static/js/` contient bien : `htmx.min.js`, `epub.min.js`, `pdf.min.js`, `pdf.worker.min.js` (+ `reader.js` déjà présent).
+Vérifiez que `static/js/` contient bien : `htmx.min.js`, `epub.min.js`, `jszip.min.js`, `pdf.min.js`, `pdf.worker.min.js` (+ `reader.js` déjà présent).
+
+> ⚠️ **epub.js exige la librairie globale `JSZip`.** Sans elle, l'affichage échoue avec « Cannot load book at … ». Le template du reader la charge en premier.
 
 ### Premier lancement
 
 1. Téléchargez les assets frontend (voir ci-dessus).
 2. Copiez `config.example.toml` en `config.toml` et ajustez les paramètres (notamment `library.root`).
 3. Lancez l'application : `./tomebrowser` (ou `cargo run`).
-4. Au premier démarrage, si la base est vide, un compte **admin** est créé automatiquement. Le mot de passe est affiché dans les logs — **changez-le dès la première connexion.**
+4. Au premier démarrage, si la base est vide, un compte **admin** est créé automatiquement. Mot de passe : 
+   - si `[admin] password = "..."` est défini dans `config.toml`, avec ce mot de passe exact ;
+   - sinon un mot de passe aléatoire affiché dans les logs — **changez-le dès la première connexion** (page Compte → « Changer de mot de passe »).
 
 ## Configuration
 
@@ -133,7 +140,9 @@ Le fichier `config.toml` (à côté de l'exécutable) contient toute la configur
 
 ### Section `[admin]`
 
-Pas de champs. Le premier utilisateur créé automatiquement au premier lancement est admin. Le mot de passe est affiché dans les logs au démarrage.
+| Champ | Défaut | Description |
+|-------|--------|-------------|
+| `password` | *(aléatoire)* | Mot de passe de l'admin initial, créé au premier lancement. S'il est vide ou absent, un mot de passe aléatoire est généré et affiché dans les logs. |
 
 ## Backends de base de données
 
