@@ -35,6 +35,16 @@ pub trait Database: Send + Sync {
 
     // Migrations
     fn run_migrations(&self) -> DbResult<()>;
+
+    // Settings (optionnels : no-op par défaut)
+    fn get_setting(&self, key: &str) -> DbResult<Option<String>> {
+        let _ = key;
+        Ok(None)
+    }
+    fn set_setting(&self, key: &str, value: &str) -> DbResult<()> {
+        let _ = (key, value);
+        Ok(())
+    }
 }
 
 #[cfg(feature = "db-sqlite")]

@@ -57,16 +57,30 @@ async fn main() {
             }
         }
 
-        // Scan périodique
-        let interval = tomebrowser::metadata::parse_duration(&scan_interval)
-            .unwrap_or(std::time::Duration::from_secs(15 * 60));
-        let mut ticker = tokio::time::interval(interval);
-        // Skip la première tick (déjà scanné au démarrage)
-        ticker.tick().await;
+        // Scan périodique — intervalle modifiable à chaud
+        // (clé `scan_interval_seconds` dans la table settings, réglée depuis l'admin)
+        let default_interval = tomebrowser::metadata::parse_duration(&scan_interval)
+            .unwrap_or(std::time::Duration::from_secs(15 * 60))
+            .as_secs();
+        let min_interval = 60u64; // garde-fou : jamais moins d'une minute
 
         loop {
-            ticker.tick().await;
-            tracing::info!("Scan périodique de la bibliothèque...");
+            let mut interval = default_interval;
+            match scan_db.get_setting("scan_interval_seconds") {
+                Ok(Some(v)) => {
+                    if let Ok(secs) = v.parse::<u64>() {
+                        if secs >= min_interval {
+                            interval = secs;
+                        }
+                    }
+                }
+                Ok(None) => {}
+                Err(e) => tracing::warn!("Lecture setting scan_interval_seconds: {e}"),
+            }
+
+            tokio::time::sleep(std::time::Duration::from_secs(interval)).await;
+
+            tracing::info!("Scan périodique de la bibliothèque (toutes les {}s)...", interval);
             match tomebrowser::metadata::scan_library(&scan_root, scan_db.as_ref()) {
                 Ok(report) => {
                     tracing::info!(

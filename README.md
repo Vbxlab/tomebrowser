@@ -127,7 +127,7 @@ Le fichier `config.toml` (à côté de l'exécutable) contient toute la configur
 | Champ | Défaut | Description |
 |-------|--------|-------------|
 | `root` | `/data/books` | Chemin racine de la bibliothèque (les livres sont servis depuis ce dossier) |
-| `scan_interval` | `15m` | Intervalle entre deux scans de la bibliothèque (format : `15m`, `1h`, `30s`) |
+| `scan_interval` | `15m` | Intervalle entre deux scans de la bibliothèque (format : `15m`, `1h`, `30s`). **Modifiable à chaud depuis l'admin** (⚙️ Réglages généraux, persisté en base — l'intervalle réglé dans l'UI prime sur celui du fichier). |
 
 ### Section `[auth]`
 

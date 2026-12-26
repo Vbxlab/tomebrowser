@@ -101,6 +101,7 @@ pub fn router(state: AppState) -> Router {
         // Routes POST qui modifient l'état — protection CSRF
         .route("/api/progress", get(get_progress).post(set_progress))
         .route("/api/admin/permissions", post(create_permission))
+        .route("/api/admin/settings", get(get_admin_settings).post(set_admin_settings))
         .route("/api/admin/permissions/{id}", axum::routing::delete(delete_permission))
         .route("/api/upload", post(upload_handler))
         .route("/api/mkdir", post(mkdir_handler))
@@ -1103,6 +1104,80 @@ async fn account_change_password(
         redirect: Some("/account".into()),
     })
     .into_response()
+}
+
+// --- Handlers settings admin (délai de scan) ---
+
+#[derive(serde::Serialize)]
+struct AdminSettings {
+    scan_interval_minutes: u64,
+}
+
+async fn get_admin_settings(
+    State(state): State<AppState>,
+    cookies: Cookies,
+) -> Response {
+    let user = match get_current_user(&state, &cookies) {
+        Ok(u) => u,
+        Err(resp) => return resp,
+    };
+    if !user.is_admin {
+        return axum::http::StatusCode::FORBIDDEN.into_response();
+    }
+
+    let secs = current_scan_interval(&state);
+    Json(AdminSettings { scan_interval_minutes: secs / 60 }).into_response()
+}
+
+#[derive(Deserialize)]
+struct SetScanIntervalRequest {
+    scan_interval_minutes: u64,
+}
+
+async fn set_admin_settings(
+    State(state): State<AppState>,
+    cookies: Cookies,
+    Json(req): Json<SetScanIntervalRequest>,
+) -> Response {
+    let user = match get_current_user(&state, &cookies) {
+        Ok(u) => u,
+        Err(resp) => return resp,
+    };
+    if !user.is_admin {
+        return axum::http::StatusCode::FORBIDDEN.into_response();
+    }
+
+    if req.scan_interval_minutes == 0 || req.scan_interval_minutes > 60 * 24 * 7 {
+        return (
+            axum::http::StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({"status": "error", "message": "Intervalle invalide (1 minute à 7 jours)"})),
+        )
+            .into_response();
+    }
+
+    if let Err(e) = state.db.set_setting("scan_interval_seconds", &(req.scan_interval_minutes * 60).to_string()) {
+        tracing::error!("Écriture setting scan_interval_seconds: {e}");
+        return (
+            axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({"status": "error", "message": "Erreur interne"})),
+        )
+            .into_response();
+    }
+
+    tracing::info!("Intervalle de scan réglé à {} minutes par {}", req.scan_interval_minutes, user.username);
+    Json(serde_json::json!({"status": "ok", "message": format!("Intervalle de scan réglé à {} minutes (effectif au prochain cycle)", req.scan_interval_minutes)})).into_response()
+}
+
+/// Intervalle de scan effectif (setting BD ou défaut config).
+fn current_scan_interval(state: &AppState) -> u64 {
+    let default = crate::metadata::parse_duration(&state.config.library.scan_interval)
+        .map(|d| d.as_secs())
+        .unwrap_or(15 * 60)
+        .max(60);
+    match state.db.get_setting("scan_interval_seconds") {
+        Ok(Some(v)) => v.parse::<u64>().ok().filter(|s| *s >= 60).unwrap_or(default),
+        _ => default,
+    }
 }
 
 // --- T041 : Handler GET /admin ---

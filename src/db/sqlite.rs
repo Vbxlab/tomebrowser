@@ -47,7 +47,31 @@ impl Database for SqliteDb {
         let conn = self.conn.lock().unwrap();
         let sql = include_str!("../../migrations/sqlite/001_init.sql");
         conn.execute_batch(sql)?;
+        let sql2 = include_str!("../../migrations/sqlite/002_settings.sql");
+        conn.execute_batch(sql2)?;
         tracing::info!("Migrations SQLite appliquées");
+        Ok(())
+    }
+
+    fn get_setting(&self, key: &str) -> DbResult<Option<String>> {
+        let conn = self.conn.lock().unwrap();
+        let result = conn
+            .query_row(
+                "SELECT value FROM settings WHERE key = ?1",
+                params![key],
+                |row| row.get::<_, String>(0),
+            )
+            .ok();
+        Ok(result)
+    }
+
+    fn set_setting(&self, key: &str, value: &str) -> DbResult<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)\
+             ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params![key, value],
+        )?;
         Ok(())
     }
 
