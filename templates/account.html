@@ -50,7 +50,7 @@
             <button type="submit" class="btn-secondary">Déconnexion</button>
         </form>
 
-        <form id="change-password-form" action="/account/password" method="post">
+        <form id="change-password-form" action="/account/password">
             <h3>🔑 Changer de mot de passe</h3>
             <input type="password" name="current_password" placeholder="Mot de passe actuel" required>
             <input type="password" name="new_password" placeholder="Nouveau mot de passe" required>
@@ -72,6 +72,30 @@
     document.getElementById('delete-account-form').addEventListener('submit', (e) => {
         if (!confirm('Êtes-vous sûr de vouloir supprimer votre compte ? Cette action est irréversible et toutes vos données seront effacées.')) {
             e.preventDefault();
+        }
+    });
+
+    document.getElementById('change-password-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const form = e.target;
+        const btn = form.querySelector('button[type=submit]');
+        btn.disabled = true;
+        try {
+            const resp = await fetch('/account/password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                body: JSON.stringify({
+                    current_password: form.current_password.value,
+                    new_password: form.new_password.value,
+                }),
+            });
+            const data = await resp.json();
+            alert(data.message);
+            if (data.success) form.reset();
+        } catch (err) {
+            alert('Erreur réseau, essayez à nouveau.');
+        } finally {
+            btn.disabled = false;
         }
     });
 </script>
