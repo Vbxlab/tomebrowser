@@ -6,4 +6,4 @@ config.toml
 
 # Spec Kit & OpenClaw internals
 .openclaw/
-.specify/
+.specify/app.log
