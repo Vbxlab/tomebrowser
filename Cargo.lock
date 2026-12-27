@@ -2217,6 +2217,7 @@ dependencies = [
  "axum",
  "chrono",
  "epub",
+ "libc",
  "lopdf",
  "rand",
  "rusqlite",

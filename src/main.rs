@@ -101,6 +101,10 @@ async fn main() {
                     tracing::error!("Erreur scan périodique: {e}");
                 }
             }
+
+            // Le scan alloue des pointes mémoire (PDF/EPUB volumineux) que
+            // glibc ne rend pas à l'OS ; on force la libération.
+            unsafe { libc::malloc_trim(0) };
         }
     });
 

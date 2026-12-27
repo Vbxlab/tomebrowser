@@ -6,6 +6,7 @@ RUN cargo build --release
 
 # Runtime stage
 FROM debian:bookworm-slim
+ENV MALLOC_ARENA_MAX=2
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=builder /app/target/release/tomebrowser /app/tomebrowser
