@@ -1,3 +1,9 @@
+// Allocateur : jemalloc rend la RAM des pointes mémoire (gros PDF/EPUB) que
+// glibc retient par fragmentation.
+#[cfg(unix)]
+#[global_allocator]
+static GLOBAL_ALLOCATOR: jemallocator::Jemalloc = jemallocator::Jemalloc;
+
 use tomebrowser::api;
 use tomebrowser::auth::SessionStore;
 use tomebrowser::config::Config;
